@@ -101,6 +101,8 @@ export function rateDifficulty(a, b, kind = 'times') {
  *  - 'lots':  "What is 7 lots of 8?"
  *  - 'into':  "How many 8s go into 56?"
  */
+const DIVISION_KINDS = new Set(['into', 'divsym', 'divide', 'share', 'groups', 'quotient']);
+
 export function buildQuestion(table, mult, kind, flip = false) {
   const a = flip ? mult : table;
   const b = flip ? table : mult;
@@ -108,19 +110,35 @@ export function buildQuestion(table, mult, kind, flip = false) {
 
   let prompt;
   let answer;
-  if (kind === 'into') {
-    const divisor = a;
+  if (DIVISION_KINDS.has(kind)) {
+    // dividing `product` by a gives b
     answer = b;
-    prompt = `How many ${divisor}s go into ${product}?`;
-  } else if (kind === 'lots') {
-    answer = product;
-    prompt = `What is ${a} lots of ${b}?`;
+    prompt = {
+      into: `How many ${a}s go into ${product}?`,
+      divsym: `${product} ÷ ${a}`,
+      divide: `Divide ${product} by ${a}`,
+      share: `Share ${product} equally between ${a}. How many each?`,
+      groups: `How many groups of ${a} in ${product}?`,
+      quotient: `What is the quotient of ${product} and ${a}?`,
+    }[kind];
+  } else if (kind === 'missing') {
+    // a × ? = product  (or ? × a = product)
+    answer = b;
+    prompt = flip ? `? × ${a} = ${product}` : `${a} × ? = ${product}`;
   } else {
     answer = product;
-    prompt = `${a} × ${b}`;
+    prompt = {
+      times: `${a} × ${b}`,
+      lots: `What is ${a} lots of ${b}?`,
+      timesword: `${a} times ${b}`,
+      groupsof: `${a} groups of ${b}`,
+      multiply: `Multiply ${a} by ${b}`,
+      product: `What is the product of ${a} and ${b}?`,
+      rows: `${a} rows of ${b}. How many altogether?`,
+    }[kind];
   }
 
-  const tier = rateDifficulty(a, b, kind);
+  const tier = rateDifficulty(a, b, DIVISION_KINDS.has(kind) ? 'into' : 'times');
   return {
     a,
     b,
@@ -169,13 +187,17 @@ export class QuestionDeck {
     this.recent.push(key);
     if (this.recent.length > maxRecent) this.recent.shift();
 
-    // Pick phrasing: ~42% symbolic (12 × 3), ~29% "lots of", ~29% "go into"
-    const r = this.rng();
-    let kind = r < 0.42 ? 'times' : r < 0.71 ? 'lots' : 'into';
-    // Vary phrasing occasionally so it feels lively
-    if (kind === this.lastKind && this.rng() < 0.45) {
-      const others = ['times', 'lots', 'into'].filter((k) => k !== kind);
-      kind = others[Math.floor(this.rng() * others.length)];
+    // Pick phrasing: symbols (× ÷) are most common, with every wording a
+    // primary student meets. Never repeat the same wording twice running.
+    const weighted = [
+      ['times', 5], ['divsym', 5], ['lots', 2], ['timesword', 2], ['groupsof', 2], ['multiply', 2],
+      ['product', 1], ['rows', 1], ['missing', 3], ['into', 2], ['divide', 2], ['share', 2],
+      ['groups', 2], ['quotient', 1],
+    ].filter(([k]) => k !== this.lastKind);
+    let pick = this.rng() * weighted.reduce((s, [, w]) => s + w, 0);
+    let kind = weighted[0][0];
+    for (const [k, w] of weighted) {
+      if ((pick -= w) < 0) { kind = k; break; }
     }
     this.lastKind = kind;
 
