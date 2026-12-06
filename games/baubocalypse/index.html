@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Baubocalypse">
+  <meta name="theme-color" content="#071124">
+  <title>Baubocalypse</title>
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <!-- Left slot intentionally kept clear for the Arcade's top-left home button -->
+      <div class="hud-spacer" aria-hidden="true"></div>
+
+      <div class="hud-stats">
+        <div class="stat-pill baubles-pill">
+          <span class="stat-label">BAUBLES</span>
+          <span id="score-val" class="stat-num">0</span>
+        </div>
+        <div class="stat-pill strain-pill" title="Peak branch moment vs buckling threshold">
+          <span class="stat-label">BRANCH STRAIN</span>
+          <div class="strain-track">
+            <div id="strain-fill" class="strain-fill"></div>
+          </div>
+        </div>
+        <div class="stat-pill best-pill">
+          <span class="stat-label">BEST</span>
+          <span id="best-val" class="stat-num">0</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle sound">🔊</button>
+        <button id="menu-btn" class="icon-btn" type="button" aria-label="Game setup">⚙</button>
+      </div>
+    </header>
+
+    <main id="stage">
+      <section id="tree-pane" aria-label="Christmas tree">
+        <canvas id="tree-canvas"></canvas>
+      </section>
+
+      <section id="play-pane" aria-label="Question and number pad">
+        <div id="question-card" class="question-card">
+          <div class="q-meta">
+            <span id="bauble-badge" class="bauble-badge">
+              <span id="bauble-dot" class="bauble-dot"></span>
+              <span id="bauble-tier-name">Festive Ruby</span>
+            </span>
+            <span id="clock-text" class="clock-text">10.0s</span>
+          </div>
+
+          <div class="timer-wrap" aria-hidden="true">
+            <span class="timer-end">Trunk</span>
+            <div class="timer-track">
+              <div id="timer-fill" class="timer-fill"></div>
+            </div>
+            <span class="timer-end">Tip!</span>
+          </div>
+
+          <div id="prompt-text" class="prompt-text">7 × 8</div>
+
+          <div id="answer-box" class="answer-box" aria-live="polite">
+            <span id="answer-val" class="answer-val"></span><span id="answer-caret" class="answer-caret"></span>
+          </div>
+        </div>
+
+        <div id="numpad" class="numpad" role="group" aria-label="Number pad">
+          <button type="button" class="np-key" data-key="1">1</button>
+          <button type="button" class="np-key" data-key="2">2</button>
+          <button type="button" class="np-key" data-key="3">3</button>
+          <button type="button" class="np-key" data-key="4">4</button>
+          <button type="button" class="np-key" data-key="5">5</button>
+          <button type="button" class="np-key" data-key="6">6</button>
+          <button type="button" class="np-key" data-key="7">7</button>
+          <button type="button" class="np-key" data-key="8">8</button>
+          <button type="button" class="np-key" data-key="9">9</button>
+          <button type="button" class="np-key np-fn np-clear" data-key="clear">C</button>
+          <button type="button" class="np-key" data-key="0">0</button>
+          <button type="button" class="np-key np-fn np-back" data-key="back" aria-label="Backspace">⌫</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Title & Setup Overlay -->
+    <div id="setup-overlay" class="overlay">
+      <div class="modal-card setup-card">
+        <div class="logo-crown">🎄✨💥</div>
+        <h1 class="game-title">BAUBOCALYPSE</h1>
+        <p class="tagline">
+          Answer fast to hang baubles snug against the trunk! Slow answers hang out near the branch tips, adding bigger <b>moments</b> until the whole tree bucks!
+        </p>
+
+        <div class="setup-section">
+          <div class="section-head">
+            <h2>Times Tables</h2>
+            <div class="preset-row">
+              <button type="button" class="preset-btn" data-preset="2,5,10">2, 5, 10</button>
+              <button type="button" class="preset-btn" data-preset="2,3,4,5,6">2–6</button>
+              <button type="button" class="preset-btn" data-preset="6,7,8,9,12">Tricky</button>
+              <button type="button" class="preset-btn" data-preset="all">All 1–12</button>
+            </div>
+          </div>
+          <div id="table-grid" class="table-grid"></div>
+        </div>
+
+        <div class="setup-section">
+          <h2>Tree Strength</h2>
+          <div id="diff-grid" class="diff-grid">
+            <button type="button" class="diff-btn" data-diff="easy">
+              <span class="diff-name">Easy</span>
+              <span class="diff-desc">Sturdy Nordic Fir</span>
+              <span class="diff-best" data-best-for="easy"></span>
+            </button>
+            <button type="button" class="diff-btn" data-diff="medium">
+              <span class="diff-name">Medium</span>
+              <span class="diff-desc">Classic Spruce</span>
+              <span class="diff-best" data-best-for="medium"></span>
+            </button>
+            <button type="button" class="diff-btn" data-diff="hard">
+              <span class="diff-name">Hard</span>
+              <span class="diff-desc">Hair-Trigger Pine!</span>
+              <span class="diff-best" data-best-for="hard"></span>
+            </button>
+          </div>
+        </div>
+
+        <button id="start-btn" type="button" class="cta-btn">Decorate the Tree! ▶</button>
+      </div>
+    </div>
+
+    <!-- Baubocalypse Finale Overlay -->
+    <div id="over-overlay" class="overlay" hidden>
+      <div class="modal-card over-card">
+        <div id="new-best-ribbon" class="best-ribbon" hidden>★ NEW HIGH SCORE! ★</div>
+        <h2 class="over-title">💥 BAUBOCALYPSE! 💥</h2>
+        <p class="over-sub">The branches couldn't take another Newton-centimetre!</p>
+
+        <div class="final-score-box">
+          <span id="final-score" class="final-score-num">0</span>
+          <span id="final-score-unit" class="final-score-unit">Baubles Hung</span>
+        </div>
+
+        <div class="summary-grid">
+          <div class="sum-item">
+            <span class="sum-label">Fastest</span>
+            <span id="sum-fastest" class="sum-val">—</span>
+          </div>
+          <div class="sum-item">
+            <span class="sum-label">Best Bauble</span>
+            <span id="sum-rarest" class="sum-val">—</span>
+          </div>
+          <div class="sum-item">
+            <span class="sum-label">Tree</span>
+            <span id="sum-diff" class="sum-val">Medium</span>
+          </div>
+        </div>
+
+        <div class="over-actions">
+          <button id="again-btn" type="button" class="cta-btn">Decorate Another Tree! ▶</button>
+          <button id="change-btn" type="button" class="secondary-btn">Change Tables / Strength</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+  <script src="../../shim.js"></script>
+</body>
+</html>
