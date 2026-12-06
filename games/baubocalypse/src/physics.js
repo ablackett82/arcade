@@ -17,19 +17,19 @@ export const DIFFICULTIES = {
     id: 'easy',
     name: 'Easy',
     subtitle: 'Mighty Nordic Fir — sturdy boughs',
-    threshold: 125, // N·cm per branch before the tree bucks
+    threshold: 33.5, // N·cm per branch before the tree bucks
   },
   medium: {
     id: 'medium',
     name: 'Medium',
     subtitle: 'Classic Spruce — balanced challenge',
-    threshold: 85,
+    threshold: 19.5,
   },
   hard: {
     id: 'hard',
     name: 'Hard',
     subtitle: 'Delicate Silver Pine — hair-trigger boughs!',
-    threshold: 55,
+    threshold: 6,
   },
 };
 
@@ -167,10 +167,19 @@ export class TreePhysics {
     return this.bucked ? Math.max(0, this.baubles.length - 1) : this.baubles.length;
   }
 
-  /** Highest branch moment divided by the buckling threshold (0..1+). */
+  /** Sum of moments on all branches. */
+  get totalMoment() {
+    return this.branches.reduce((s, b) => s + b.moment, 0);
+  }
+
+  /** Cumulative buckling limit = per-branch threshold x number of branches. */
+  get totalThreshold() {
+    return this.threshold * this.branches.length;
+  }
+
+  /** Total moment divided by the cumulative threshold (0..1+). Drives the strain UI. */
   get maxStrain() {
-    const peak = Math.max(0, ...this.branches.map((b) => b.moment));
-    return peak / this.threshold;
+    return this.totalMoment / this.totalThreshold;
   }
 
   /** Mean branch strain across all 10 branches (0..1+). */
@@ -220,7 +229,8 @@ export class TreePhysics {
     branch.moment = computeBranchMoment(branch);
     this.baubles.push(bauble);
 
-    if (branch.moment > this.threshold) {
+    // Cumulative: the tree bucks when the sum of all branch moments exceeds the total limit.
+    if (this.totalMoment > this.totalThreshold) {
       this.bucked = true;
       this.buckingBranchId = branch.id;
     }
