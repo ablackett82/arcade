@@ -101,7 +101,7 @@ export function rateDifficulty(a, b, kind = 'times') {
  *  - 'lots':  "What is 7 lots of 8?"
  *  - 'into':  "How many 8s go into 56?"
  */
-const DIVISION_KINDS = new Set(['into', 'divsym', 'divide', 'share', 'groups', 'quotient']);
+const DIVISION_KINDS = new Set(['into', 'divsym', 'divide', 'share', 'groups']);
 
 export function buildQuestion(table, mult, kind, flip = false) {
   const a = flip ? mult : table;
@@ -119,7 +119,6 @@ export function buildQuestion(table, mult, kind, flip = false) {
       divide: `Divide ${product} by ${a}`,
       share: `Share ${product} equally between ${a}. How many each?`,
       groups: `How many groups of ${a} in ${product}?`,
-      quotient: `What is the quotient of ${product} and ${a}?`,
     }[kind];
   } else if (kind === 'missing') {
     // a × ? = product  (or ? × a = product)
@@ -192,7 +191,7 @@ export class QuestionDeck {
     const weighted = [
       ['times', 5], ['divsym', 5], ['lots', 2], ['timesword', 2], ['groupsof', 2], ['multiply', 2],
       ['product', 1], ['rows', 1], ['missing', 3], ['into', 2], ['divide', 2], ['share', 2],
-      ['groups', 2], ['quotient', 1],
+      ['groups', 2],
     ].filter(([k]) => k !== this.lastKind);
     let pick = this.rng() * weighted.reduce((s, [, w]) => s + w, 0);
     let kind = weighted[0][0];
