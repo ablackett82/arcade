@@ -1,7 +1,7 @@
 # Arcade
 
 Pac-Man, Kong, Space Invaders, Breakout, Chuckie Egg, Lemmings, Asteroids,
-Frogger, Tetris and Baubocalypse in
+Frogger, Tetris, Baubocalypse, Pinball and Snake in
 one home-screen app for the iPad. Plain HTML/JS, no build step; the whole thing is
 cached for offline play.
 

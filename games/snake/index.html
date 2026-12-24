@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Snake">
+  <meta name="theme-color" content="#000000">
+  <title>Snake</title>
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stage">
+    <div id="phone">
+      <div id="top"><div class="ear" aria-hidden="true"></div>
+        <div id="bezel"><div id="glass"><canvas id="lcd"></canvas></div></div>
+      </div>
+      <div id="keys">
+        <button class="k soft" data-b="back">C</button>
+        <button class="k ok" data-b="ok" aria-label="Select or pause"><i></i></button>
+        <span class="k soft blank" aria-hidden="true"></span>
+        <span class="k dead" aria-hidden="true">1</span>
+        <button class="k" data-b="up" aria-label="Up">2<small>&#9650;</small></button>
+        <span class="k dead" aria-hidden="true">3</span>
+        <button class="k" data-b="left" aria-label="Left">4<small>&#9664;</small></button>
+        <button class="k" data-b="ok" aria-label="Select or pause">5</button>
+        <button class="k" data-b="right" aria-label="Right">6<small>&#9654;</small></button>
+        <span class="k dead" aria-hidden="true">7</span>
+        <button class="k" data-b="down" aria-label="Down">8<small>&#9660;</small></button>
+        <span class="k dead" aria-hidden="true">9</span>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+  <script src="../../shim.js"></script>
+</body>
+</html>

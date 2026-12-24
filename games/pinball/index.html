@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Pinball">
+  <meta name="theme-color" content="#000000">
+  <title>Supernova Pinball</title>
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="dmd"></canvas>
+    <canvas id="table"></canvas>
+    <div id="goals" hidden></div>
+    <button id="nudgeL" class="nudge" type="button" aria-label="Nudge the table left">&#9664;</button>
+    <button id="nudgeR" class="nudge" type="button" aria-label="Nudge the table right">&#9654;</button>
+    <button id="pause" class="round" type="button" aria-label="Pause">II</button>
+  </div>
+
+  <div id="menu" class="sheet">
+    <div class="who" role="group" aria-label="Players">
+      <button type="button" data-p="1">1</button><button type="button" data-p="2">2</button><button type="button" data-p="3">3</button><button type="button" data-p="4">4</button>
+      <button type="button" data-p="b" class="wide">BUDDIES</button>
+    </div>
+    <p id="whoText"></p>
+    <button id="play" type="button">PLAY</button>
+    <div class="row">
+      <button type="button" data-open="worlds">Worlds</button><button type="button" data-open="creatures">Creatures</button><button type="button" data-open="trophies">Trophies</button>
+      <button type="button" data-open="balls">Balls</button><button type="button" data-open="scores">Scores</button><button type="button" data-open="settings">Settings</button>
+    </div>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="card">
+      <h2 id="title"></h2>
+      <div id="body"></div>
+      <div id="foot"></div>
+    </div>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="src/main.js"></script>
+  <script src="../../shim.js"></script>
+</body>
+</html>

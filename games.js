@@ -14,4 +14,6 @@ export const GAMES = [
   { id: 'frogger',      name: 'Frogger',        year: 1981, repo: 'frogger',        prefix: 'frogger.' },
   { id: 'tetris',       name: 'Tetris',         year: 1989, repo: 'tetris',         prefix: 'tetris.' },
   { id: 'baubocalypse', name: 'Baubocalypse',   year: 2026, repo: 'baubocalypse',   prefix: 'bauble.' },
+  { id: 'pinball',      name: 'Pinball',        year: 2026, repo: 'pinball',        prefix: 'pinball.' },
+  { id: 'snake',        name: 'Snake',          year: 1997, repo: 'snake',          prefix: 'snake.' },
 ];
