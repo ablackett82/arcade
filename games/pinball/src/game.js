@@ -8,7 +8,8 @@ const G = 900;                 // how steep the table is
 const FLOAT = -230;            // and in antigravity, when everything drifts up
 export const STORM_BALLS = 81; // the most balls a ball storm may make: 1, 3, 9, 27, 81
 const MINI_R = 7;
-const HOLE_REACH = 135, HOLE_CATCH = 66;
+export const HOLE_REACH = 135;
+const HOLE_CATCH = 66;
 const sec = (s) => Math.round(s * 60);
 const SHOTS = ['orbitL', 'rampL', 'rampR', 'orbitR'];
 const HELPER_POST = circ(T.CX, 940, 9, { hit: 'helper', e: 0.85 });
@@ -261,19 +262,20 @@ export class Game {
   }
 
   // ---- the black hole ----
-  get hole() { return this.holeActor && !this.holeActor.gone ? this.holeActor : null; }
+  /** Looked up among the actors, so clearing the table can't leave one pulling unseen. */
+  get hole() { return this.actors.find((a) => a.type === 'hole' && !a.gone) ?? null; }
 
   openHole() {
-    this.holeActor = { type: 'hole', soft: true, x: this.rand(200, 400), y: this.rand(575, 640), r: 30, born: this.tick, until: this.tick + sec(12), rides: 0 };
-    this.actors.push(this.holeActor);
-    this.emit('hole', { x: this.holeActor.x, y: this.holeActor.y });
+    const h = { type: 'hole', soft: true, x: this.rand(200, 400), y: this.rand(575, 640), r: 30, born: this.tick, until: this.tick + sec(12), rides: 0 };
+    this.actors.push(h);
+    this.emit('hole', { x: h.x, y: h.y });
     this.msg('BLACK HOLE', 'RIDE THE SLINGSHOT', { ticks: 100, color: '#b48cff' });
   }
 
   /** Near the hole a ball is drawn in; closer still it is caught, and circles. */
   pull(b) {
     const h = this.hole;
-    if (b.inLane || this.tick < (b.freeUntil ?? 0) || this.tick - h.born < 40) return;
+    if (b.inLane || this.tick < (b.freeUntil ?? 0) || this.tick - h.born < 40 || this.tick > h.until) return;
     const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
     if (d > HOLE_REACH) return;
     b.vx += dx / d * 1300 * DT; b.vy += (dy / d * 1300 - G * 0.7) * DT;
@@ -986,7 +988,7 @@ export class Game {
     this.add(500e3, x, y);
     this.msg(def.name, def.hint ?? '', { ticks: 100, color: def.c });
     if (kind === 'topsy') this.view = this.view === 'upside' ? 'mirror' : 'upside';
-    if (kind === 'antigrav') { this.setSaver(def.secs + 4); this.trophy('antigrav'); if (this.hole) this.holeActor.until = 0; }
+    if (kind === 'antigrav') { this.setSaver(def.secs + 4); this.trophy('antigrav'); if (this.hole) this.hole.until = 0; }
     if (kind === 'storm') { this.startStorm(); return; }
     if (kind in this.power) this.power[kind] = sec(def.secs);
     else if (kind === 'saver') this.setSaver(def.secs);

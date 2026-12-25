@@ -3,6 +3,7 @@ import * as T from '../table.js';
 import { BLOCKS, POWERS, WORLDS, MISSIONS, BALLS, short } from '../data.js';
 import { paint, arrow, APRON_Y, MISSION_LAMPS, WORLD_LAMPS, BONUS_LAMPS, KICK_LAMPS } from './table.js';
 import { drawCreature } from './creatures.js';
+import { HOLE_REACH } from '../game.js';
 import { TAU, canvas, tint, fade, star, shine, glow, rainbow, seeded } from './util.js';
 
 const PI = Math.PI;
@@ -411,10 +412,19 @@ export class View {
   }
 
   a_hole(c, a, t, age, hurt, g) {
-    const q = Math.min(1, age * 1.5, Math.max(0, (a.until - g.tick) / 30 + 0.15)), r = 34 * q;
+    // it stays open, and in plain sight, for as long as a ball is going round it
+    const busy = g.balls.some((b) => b.swirl?.h === a);
+    const q = Math.min(1, age * 1.5, busy ? 1 : Math.max(0, (a.until - g.tick) / 30 + 0.15)), r = 34 * q;
     c.save(); c.translate(a.x, a.y);
     c.globalCompositeOperation = 'lighter'; shine(c, '#7a3cff', 0, 0, 135 * q, 0.75);
     for (let i = 0; i < 5; i++) { c.strokeStyle = ['#ff7a3c', '#ffd23c', '#ff5cc8', '#b48cff', '#5ce1ff'][i]; c.globalAlpha = 0.75 - i * 0.1; c.lineWidth = 5 - i * 0.6; const rr = r * (1.15 + i * 0.36), s = t * (5 - i * 0.7) + i; c.beginPath(); c.ellipse(0, 0, rr, rr * 0.9, 0, s, s + 3.6); c.stroke(); }
+    // arrows going round, as far out as it can pull a ball from
+    c.strokeStyle = c.fillStyle = '#d8c0ff'; c.lineWidth = 4; c.globalAlpha = 0.85 * q;
+    for (let i = 0; i < 3; i++) {
+      const R = HOLE_REACH * q, end = t * 1.6 + i * TAU / 3;
+      c.beginPath(); c.arc(0, 0, R, end - 1.35, end); c.stroke();
+      c.save(); c.rotate(end); c.translate(R, 0); c.beginPath(); c.moveTo(-10, -2); c.lineTo(10, -2); c.lineTo(0, 16); c.closePath(); c.fill(); c.restore();
+    }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); c.restore();
     if (Math.random() < 0.5) { const an = Math.random() * TAU; this.bits.push({ x: a.x + Math.cos(an) * 120, y: a.y + Math.sin(an) * 120, vx: -Math.cos(an) * 170 - Math.sin(an) * 120, vy: -Math.sin(an) * 170 + Math.cos(an) * 120, life: 0.6, t: 0, color: '#c8a0ff', w: 2, g: 0 }); }
   }

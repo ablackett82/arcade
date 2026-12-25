@@ -45,5 +45,5 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .letters { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; } .letters button { padding: 0; font-size: 20px; min-height: 46px; }
 #toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--sb) + 12px); transform: translateX(-50%); padding: 8px 18px; border-radius: 16px; background: #2a1c04f2; border: 3px solid var(--yellow); color: var(--yellow); font-weight: 800; text-align: center; box-shadow: 0 0 40px #ffe23c66; pointer-events: none; animation: drop 0.4s; } #toast[hidden] { display: none; } #toast small { display: block; color: #fff; font-weight: 500; }
 @keyframes drop { from { transform: translate(-50%, 90px); } }
-#goals { position: absolute; font-size: 15px; } #goals[hidden] { display: none; }
+#goals { position: absolute; pointer-events: none; font-size: 15px; } #goals[hidden] { display: none; }
 #goals div { margin-bottom: 12px; padding: 9px 12px; border-radius: 12px; background: #0d0720c0; border: 2px solid #3a2f5c; font-weight: 800; } #goals i { display: block; height: 7px; margin-top: 7px; border-radius: 4px; background: #2c2348; overflow: hidden; } #goals i::before { content: ""; display: block; height: 100%; width: var(--q); background: var(--c); border-radius: 4px; } #goals .lit { border-color: var(--c); color: var(--c); }

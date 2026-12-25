@@ -6,6 +6,7 @@ import { View, ballPicture } from './render/view.js';
 import { Dmd, DW, DH } from './render/dmd.js';
 import { drawCreature } from './render/creatures.js';
 import { Sound } from './audio.js';
+import { Shake } from './shake.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'pinball.';
@@ -17,7 +18,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 
 // ---- what is kept ----
 const save = { ...freshSave(), ...store.get('save', {}) };
-const opts = { players: '1', balls: 3, speed: 1, help: false, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, music: 0.6, sfx: 0.8, voice: false, skin: 'chrome', name: 'AAA', all: false, ...store.get('opts', {}) };
+const opts = { players: '1', balls: 3, speed: 1, help: false, shake: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, music: 0.6, sfx: 0.8, voice: false, skin: 'chrome', name: 'AAA', all: false, ...store.get('opts', {}) };
 const saveOpts = () => store.set('opts', opts);
 // help or a slower ball is easier, so those games have a score table of their own
 const helped = () => opts.help || opts.speed !== 1 || opts.balls !== 3;
@@ -42,7 +43,7 @@ function start(only = null) {
   game = new Game({ players: only || buddies ? 1 : Number(opts.players), buddies, only, balls: opts.balls, post: opts.help, longSaver: opts.help, save, december });
   bot = null; mode = 'play'; paused = false; held.clear(); plunge = null; dmd.now = null; dmd.queue = []; dmd.shown = 0;
   document.body.classList.remove('menu'); $('panel').hidden = true;
-  sound.unlock();
+  sound.unlock(); askMotion();
 }
 
 // ---- layout ----
@@ -94,14 +95,37 @@ stage.addEventListener('pointerdown', (e) => {
   if (mode === 'menu') { start(); return; }
   if (mode !== 'play' || paused) return;
   const side = e.clientX < innerWidth / 2 ? 'left' : 'right';
+  // the table keeps the finger: if what is under it is redrawn, the lift would otherwise be lost
+  try { stage.setPointerCapture(e.pointerId); } catch { /* already lifted */ }
   held.set(e.pointerId, side); tapped[side] = 3;
   if (game.waiting) { beginPlunge(e.clientY); plunge.id = e.pointerId; }
 });
 stage.addEventListener('pointermove', (e) => { if (plunge?.id === e.pointerId) plunge.pull = Math.max(0, (e.clientY - plunge.y) / 150); });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { held.delete(e.pointerId); if (plunge?.id === e.pointerId) endPlunge(); });
+// and whatever else goes astray, no fingers on the glass means nothing is held
+for (const ev of ['touchstart', 'touchend', 'touchcancel']) addEventListener(ev, (e) => {
+  if (e.touches.length === 0) held.clear();
+  else if (ev === 'touchstart' && e.touches.length === 1) for (const id of [...held.keys()].slice(0, -1)) held.delete(id);
+}, { passive: true, capture: true });
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
 for (const ev of ['touchend', 'click']) addEventListener(ev, () => sound.unlock(), { passive: true, capture: true });
 for (const [id, d] of [['nudgeL', -1], ['nudgeR', 1]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); nudge = d; });
+
+// shoving the tablet itself. iPads ask first, and only when asked from a tap
+const shake = new Shake();
+let motion = 'unasked';
+function askMotion() {
+  const ask = globalThis.DeviceMotionEvent?.requestPermission;
+  if (!ask || !opts.shake || motion !== 'unasked') return;
+  motion = 'asking';
+  ask.call(DeviceMotionEvent).then((r) => { motion = r; }, () => { motion = 'unasked'; }); // not from a tap: try at the next one
+}
+for (const ev of ['touchend', 'click']) addEventListener(ev, () => { if (mode === 'play') askMotion(); }, { passive: true });
+addEventListener('devicemotion', (e) => {
+  if (!opts.shake || mode !== 'play' || paused) return;
+  const d = shake.feel(e, window.orientation ?? screen.orientation?.angle ?? 0, performance.now());
+  if (d) nudge = d;
+});
 
 const KEYS = { ArrowLeft: 'left', KeyZ: 'left', ShiftLeft: 'left', KeyA: 'left', ArrowRight: 'right', Slash: 'right', ShiftRight: 'right', KeyL: 'right', KeyM: 'mute', KeyP: 'pause', Escape: 'pause', Space: 'plunge', ArrowDown: 'plunge', Enter: 'plunge', ArrowUp: 'nudge' };
 addEventListener('keydown', (e) => {
@@ -160,6 +184,7 @@ function settings() {
     ['Music', '', 'music', [['Off', 0], ['Low', 0.3], ['Mid', 0.6], ['Loud', 1]]], ['Sound effects', '', 'sfx', [['Off', 0], ['Low', 0.4], ['Mid', 0.8], ['Loud', 1.2]]],
     ['Announcer', 'A voice calls out the big moments', 'voice', [['Off', false], ['On', true]]],
     ['Calm lights', 'Softer flashes and less shaking', 'calm', [['Off', false], ['On', true]]],
+    ['Shove to nudge', 'Push the iPad sideways to slide the balls the other way', 'shake', [['Off', false], ['On', true]]],
     ['Ball speed', '', 'speed', [['Normal', 1], ['Slow', 0.8], ['Slower', 0.65]]],
     ['Helping hand', 'A post between the flippers and a longer ball saver', 'help', [['Off', false], ['On', true]]],
     ['Balls', '', 'balls', [['3', 3], ['5', 5]]],
