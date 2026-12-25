@@ -43,6 +43,8 @@ body.menu .sheet { display: block; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } td { padding: 8px 6px; border-bottom: 1px solid #2c2348; font-weight: 700; } td:last-child { text-align: right; } tr.new td { color: var(--yellow); }
 .initials { font: 900 52px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.3em; text-indent: 0.3em; text-align: center; color: var(--cyan); margin: 4px 0 12px; }
 .letters { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; } .letters button { padding: 0; font-size: 20px; min-height: 46px; }
+.boards { justify-content: center; margin: 4px 0 10px; } .boards button { flex: 1; max-width: 190px; }
+#install { margin: 12px 0 0; font-size: 13px; color: #c8bfe8; } #install[hidden] { display: none; }
 #toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--sb) + 12px); transform: translateX(-50%); padding: 8px 18px; border-radius: 16px; background: #2a1c04f2; border: 3px solid var(--yellow); color: var(--yellow); font-weight: 800; text-align: center; box-shadow: 0 0 40px #ffe23c66; pointer-events: none; animation: drop 0.4s; } #toast[hidden] { display: none; } #toast small { display: block; color: #fff; font-weight: 500; }
 @keyframes drop { from { transform: translate(-50%, 90px); } }
 #goals { position: absolute; pointer-events: none; font-size: 15px; } #goals[hidden] { display: none; }

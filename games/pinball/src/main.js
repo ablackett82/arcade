@@ -7,6 +7,7 @@ import { Dmd, DW, DH } from './render/dmd.js';
 import { drawCreature } from './render/creatures.js';
 import { Sound } from './audio.js';
 import { Shake } from './shake.js';
+import { Online } from './online.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'pinball.';
@@ -23,6 +24,8 @@ const saveOpts = () => store.set('opts', opts);
 // help or a slower ball is easier, so those games have a score table of their own
 const helped = () => opts.help || opts.speed !== 1 || opts.balls !== 3;
 const table = (easy) => store.get(easy ? 'scores.easy' : 'scores', []);
+// while developing, never send scores to the real list
+const online = new Online(store, location.hostname === 'localhost' ? { url: '/api/scores' } : {});
 const december = new Date().getMonth() === 11;
 
 const view = new View($('table')), dmd = new Dmd($('dmd')), sound = new Sound();
@@ -211,9 +214,26 @@ const PANELS = {
     const x = c.getContext('2d'); x.drawImage(ballPicture(b), 4, 4, 112, 112); if (!open) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(0,0,0,0.7)'; x.fillRect(0, 0, 120, 120); }
     t.append(c, b.name, el('small', { textContent: open ? '' : TROPHIES.find((q) => q.id === b.need).how })); t.addEventListener('click', () => { if (!open) return; ui(); opts.skin = b.id; applyOpts(); PANELS.balls(); }); return t;
   })), [['Done', close]]),
-  scores: () => panel('HIGH SCORES', [false, true].flatMap((easy) => { const list = table(easy); return easy && !list.length ? [] : [el('p', { textContent: easy ? 'With a helping hand' : list.length ? '' : 'Nobody yet. Go and be the first!' }), scoreTable(list)]; }), [['Back', close]]),
+  scores: () => panel('HIGH SCORES', scoreBoard([false, true]), [['Back', close]]),
 };
 function scoreTable(list, mine) { return el('table', {}, ...list.map((s, i) => el('tr', { className: s === mine ? 'new' : '' }, el('td', { textContent: i + 1 }), el('td', { textContent: s.name }), el('td', { textContent: commas(s.score) })))); }
+
+/** The world's scores, or this device's at the press of a button. `mine`: the scores just made. */
+function scoreBoard(tables, mine = []) {
+  const box = el('div'), pick = el('div', { className: 'pick boards' });
+  let where = 'global', reached = null; // null: still asking
+  const draw = () => {
+    for (const b of pick.children) b.classList.toggle('on', b.dataset.w === where);
+    const all = tables.map((easy) => [easy, where === 'global' ? online.list(easy) : table(easy)]);
+    const some = all.some(([, l]) => l.length), note = where !== 'global' ? '' : reached === false ? 'Can\u2019t reach the world\u2019s scores just now.' : reached === null && !some ? 'Fetching...' : '';
+    box.replaceChildren(...(note ? [el('p', { textContent: note })] : []), ...(some || note ? [] : [el('p', { textContent: 'Nobody yet. Go and be the first!' })]),
+      ...all.filter(([, l]) => l.length).flatMap(([easy, l]) => [...(easy ? [el('p', { textContent: 'With a helping hand' })] : []), scoreTable(l, l.find((s) => mine.some((m) => m.name === s.name && m.score === s.score)))]));
+  };
+  for (const [w, label] of [['global', 'Global'], ['local', 'This device']]) { const b = el('button', { type: 'button', textContent: label }); b.dataset.w = w; b.addEventListener('click', () => { ui(); where = w; draw(); }); pick.append(b); }
+  draw();
+  online.flush().then(() => online.refresh()).then((ok) => { reached = ok; draw(); });
+  return [pick, box];
+}
 
 function toast(big, small) { const t = $('toast'); t.replaceChildren(big, el('small', { textContent: small })); t.hidden = true; void t.offsetWidth; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3200); }
 
@@ -223,13 +243,13 @@ function finish(quit = false) {
   if (game.only) { panel(WORLDS[game.only].name, el('p', { textContent: `You scored ${commas(game.p.score)}` }), [['Menu', attract], ['Again', () => start(game.only)]]); if (quit) attract(); return; }
   const list = table(easyGame), top = Math.max(...game.players.map((p) => p.score)); last = top;
   if (!easyGame && top > store.get('highscore', 0)) store.set('highscore', top); // shown on the arcade's front screen
-  const queue = game.players.filter((p) => p.score > 0 && (list.length < 8 || p.score > list.at(-1).score));
-  const ask = () => { const p = queue.shift(); if (!p) return results(); initials(p, (name) => { const s = { name, score: p.score }; list.push(s); list.sort((a, b) => b.score - a.score); list.length = Math.min(8, list.length); store.set(easyGame ? 'scores.easy' : 'scores', list); p.entry = s; ask(); }); };
+  const queue = game.players.filter((p) => p.score > 0 && (list.length < 8 || p.score > list.at(-1).score || online.makes(p.score, easyGame)));
+  const ask = () => { const p = queue.shift(); if (!p) return results(); initials(p, (name) => { const s = { name, score: p.score }; list.push(s); list.sort((a, b) => b.score - a.score); list.length = Math.min(8, list.length); store.set(easyGame ? 'scores.easy' : 'scores', list); p.entry = s; online.submit({ ...s, easy: easyGame }).then((rank) => { if (rank && rank <= 200) toast(`\u{1F30D} Number ${rank} in the world!`, `${name}: ${commas(s.score)}`); }); ask(); }); };
   const results = () => {
     const body = [];
     if (game.players.length > 1) { const best = [...game.players].sort((a, b) => b.score - a.score); body.push(el('p', { textContent: `Player ${best[0].n + 1} wins!` }), scoreTable(best.map((p) => ({ name: `Player ${p.n + 1}`, score: p.score })))); }
     if (game.buddies) { const [a, b] = game.p.credit, l = Math.round(a / Math.max(1, a + b) * 100); body.push(el('p', { textContent: `Left flipper made ${l}% of the points, right flipper ${100 - l}%. ${Math.abs(l - 50) < 12 ? 'What a team!' : l > 50 ? 'Left was on fire!' : 'Right was on fire!'}` })); }
-    body.push(el('p', { textContent: easyGame ? 'High scores, with a helping hand' : 'High scores' }), scoreTable(list, game.players.find((p) => p.entry)?.entry));
+    body.push(...scoreBoard([easyGame], game.players.flatMap((p) => p.entry ?? [])));
     panel(commas(top), body, [['Menu', attract], ['Play again', () => start()]]);
   };
   ask();
@@ -292,6 +312,10 @@ function goals() {
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'play') pause(); sound.ctx?.suspend?.(); } else sound.unlock(); });
 window.__pin = { get game() { return game; }, view, dmd, sound, save, opts, start, attract, get mode() { return mode; } }; // debug handle
+
+// on its own (not in the arcade) and not yet on a home screen: say how to put it there
+if (document.querySelector('link[rel=manifest]') && navigator.standalone === false) $('install').hidden = false;
+online.flush().then(() => online.refresh());
 
 relayout(); applyOpts(); attract();
 // paint the other worlds while nothing is happening, so going into one doesn't stutter
