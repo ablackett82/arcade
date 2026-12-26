@@ -174,7 +174,20 @@ for (const b of document.querySelectorAll('[data-p]')) b.addEventListener('click
 for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => { ui(); PANELS[b.dataset.open](); });
 $('play').addEventListener('click', () => start());
 $('pause').addEventListener('click', () => pause());
-const ui = () => { sound.unlock(); if (sound.ready) sound.effect({ t: 'ui' }); };
+/** The click of a button. Whatever state the sound is in, the button must still do its job. */
+const ui = () => { try { sound.unlock(); if (sound.ready) sound.effect({ t: 'ui' }); } catch { /* silent, then */ } };
+// iPads don't always turn a tap into a click: not with another finger or a palm on the glass, for one. The
+// button lights up and nothing happens. So a finger that goes down and up on a button presses it here.
+const downOn = new Map(); // finger -> where it went down
+addEventListener('touchstart', (e) => { for (const t of e.changedTouches) { const b = t.target.closest?.('button'); if (b && b.id !== 'arcade-home' && !b.classList.contains('nudge')) downOn.set(t.identifier, { b, x: t.clientX, y: t.clientY }); } }, { passive: true, capture: true });
+addEventListener('touchcancel', (e) => { for (const t of e.changedTouches) downOn.delete(t.identifier); }, { passive: true, capture: true });
+addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    const d = downOn.get(t.identifier); downOn.delete(t.identifier);
+    if (!d || !e.cancelable || Math.hypot(t.clientX - d.x, t.clientY - d.y) > 20) continue; // slid off, or was scrolling
+    e.preventDefault(); if (d.b.isConnected && !d.b.disabled) d.b.click();
+  }
+}, { passive: false });
 
 function panel(title, body, buttons) {
   $('title').textContent = title; $('body').replaceChildren(...[body].flat()); $('body').scrollTop = 0;
@@ -249,7 +262,13 @@ function finish(quit = false) {
   const list = table(easyGame), top = Math.max(...game.players.map((p) => p.score)); last = top;
   if (!easyGame && top > store.get('highscore', 0)) store.set('highscore', top); // shown on the arcade's front screen
   const queue = game.players.filter((p) => p.score > 0 && (list.length < 8 || p.score > list.at(-1).score || online.makes(p.score, easyGame)));
-  const ask = () => { const p = queue.shift(); if (!p) return results(); initials(p, (name) => { const s = { name, score: p.score }; list.push(s); list.sort((a, b) => b.score - a.score); list.length = Math.min(8, list.length); store.set(easyGame ? 'scores.easy' : 'scores', list); p.entry = s; online.submit({ ...s, easy: easyGame }).then((rank) => { if (rank && rank <= 200) toast(`\u{1F30D} Number ${rank} in the world!`, `${name}: ${commas(s.score)}`); }); ask(); }); };
+  // kept straight away under the last name used, so nothing can lose them; the initials are filled in after
+  const easy = easyGame, keep = () => store.set(easy ? 'scores.easy' : 'scores', list);
+  for (const p of queue) { p.entry = { name: opts.name, score: p.score }; list.push(p.entry); }
+  list.sort((a, b) => b.score - a.score); list.length = Math.min(8, list.length); keep();
+  const unnamed = () => store.set('unnamed', queue.map((p) => ({ ...p.entry, easy })));
+  unnamed();
+  const ask = () => { const p = queue[0]; if (!p) return results(); initials(p, (name) => { if (queue[0] !== p) return; queue.shift(); const s = p.entry; s.name = name; keep(); unnamed(); online.submit({ ...s, easy }).then((rank) => { if (rank && rank <= 200) toast(`\u{1F30D} Number ${rank} in the world!`, `${name}: ${commas(s.score)}`); }); ask(); }); };
   const results = () => {
     const body = [];
     if (game.players.length > 1) { const best = [...game.players].sort((a, b) => b.score - a.score); body.push(el('p', { textContent: `Player ${best[0].n + 1} wins!` }), scoreTable(best.map((p) => ({ name: `Player ${p.n + 1}`, score: p.score })))); }
@@ -261,9 +280,10 @@ function finish(quit = false) {
 }
 
 function initials(p, done) {
+  const from = performance.now() + 700, early = () => performance.now() < from; // still hammering the flippers
   let name = ''; const show = el('div', { className: 'initials' }), draw = () => { show.textContent = name.padEnd(3, '_'); };
-  const pad = el('div', { className: 'letters' }, ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((ch) => { const b = el('button', { type: 'button', textContent: ch }); b.addEventListener('click', () => { ui(); if (name.length < 3) name += ch; draw(); }); return b; }), (() => { const b = el('button', { type: 'button', textContent: '\u232B' }); b.setAttribute('aria-label', 'Delete'); b.addEventListener('click', () => { ui(); name = name.slice(0, -1); draw(); }); return b; })());
-  draw(); panel('NEW HIGH SCORE!', [el('p', { textContent: `${game.players.length > 1 ? `Player ${p.n + 1}: ` : ''}${commas(p.score)}. Who are you?` }), show, pad], [[`Use ${opts.name}`, () => done(opts.name)], ['OK', () => { if (!name) return; opts.name = name; saveOpts(); done(name); }]]);
+  const pad = el('div', { className: 'letters' }, ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((ch) => { const b = el('button', { type: 'button', textContent: ch }); b.addEventListener('click', () => { if (early()) return; if (name.length < 3) name += ch; draw(); ui(); }); return b; }), (() => { const b = el('button', { type: 'button', textContent: '\u232B' }); b.setAttribute('aria-label', 'Delete'); b.addEventListener('click', () => { ui(); name = name.slice(0, -1); draw(); }); return b; })());
+  draw(); panel('NEW HIGH SCORE!', [el('p', { textContent: `${game.players.length > 1 ? `Player ${p.n + 1}: ` : ''}${commas(p.score)}. Who are you?` }), show, pad], [[`Use ${opts.name}`, () => { if (!early()) done(opts.name); }], ['OK', () => { if (early()) return; name ||= opts.name; opts.name = name; saveOpts(); done(name); }]]);
 }
 
 // ---- the loop ----
@@ -279,7 +299,7 @@ function adapt(raw) {
   else if (slow > 70 && quality > 0.6) { before = slow; quality -= 0.2; view.light -= 0.25; fit(); }
   slow = frames = 0;
 }
-let prev = 0, acc = 0, overAt = 0, goalsAt = 0;
+let prev = 0, acc = 0, rest = 0, overAt = 0, goalsAt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = now - (prev || now), dt = Math.min(100, raw); prev = now;
@@ -298,13 +318,15 @@ function frame(now) {
   }
   if (events.length) {
     view.consume(events, game); dmd.consume(bot ? events.filter((e) => e.t !== 'msg') : events);
-    if (!bot) { sound.consume(events); for (const e of events) { if (e.t === 'trophy') { const t = TROPHIES.find((x) => x.id === e.id), b = BALLS.find((x) => x.need === e.id); toast(`\u{1F3C6} ${t.name}`, b ? `New ball: ${b.name}!` : t.how); } if (['trophy', 'caught', 'unlock'].includes(e.t)) store.set('save', save); } }
+    if (!bot) { try { sound.consume(events); } catch { /* the game goes on */ } for (const e of events) { if (e.t === 'trophy') { const t = TROPHIES.find((x) => x.id === e.id), b = BALLS.find((x) => x.need === e.id); toast(`\u{1F3C6} ${t.name}`, b ? `New ball: ${b.name}!` : t.how); } if (['trophy', 'caught', 'unlock'].includes(e.t)) store.set('save', save); } }
   }
   const flip = game.power.topsy > 0 && mode === 'play' ? game.view : null;
   $('table').className = flip ?? '';
-  view.draw(game, paused ? 0 : dt / 1000, { view: flip, snow: december && game.world === 'space' });
-  dmd.draw(game, dt / 1000, { scores: table(false), last });
-  sound.heat = game.heat; sound.play(paused ? null : mode === 'menu' ? 'ready' : game.music); sound.pump();
+  // nobody is watching the table behind the scores, so leave the tablet free to answer the buttons
+  rest += dt; const idle = mode === 'over' && rest < 120;
+  if (!idle) view.draw(game, paused ? 0 : Math.min(100, rest) / 1000, { view: flip, snow: december && game.world === 'space' });
+  if (!idle) { dmd.draw(game, Math.min(100, rest) / 1000, { scores: table(false), last }); rest = 0; }
+  try { sound.heat = game.heat; sound.play(paused ? null : mode === 'menu' ? 'ready' : game.music); sound.pump(); } catch { /* the game goes on */ }
   if (now > goalsAt && !$('goals').hidden) { goalsAt = now + 300; goals(); }
   if (mode === 'play' && game.over) { overAt ||= now + 1600; if (now > overAt) { overAt = 0; finish(); } } else overAt = 0;
   if (game.demo && game.over) attract();
@@ -320,7 +342,9 @@ window.__pin = { get game() { return game; }, view, dmd, sound, save, opts, star
 
 // on its own (not in the arcade) and not yet on a home screen: say how to put it there
 if (document.querySelector('link[rel=manifest]') && navigator.standalone === false) $('install').hidden = false;
-online.flush().then(() => online.refresh());
+// scores from a game that was closed before the initials went in
+const left = store.get('unnamed', []); store.set('unnamed', []);
+Promise.all(left.map((s) => online.submit(s))).then(() => online.flush()).then(() => online.refresh());
 
 relayout(); applyOpts(); attract();
 // paint the other worlds while nothing is happening, so going into one doesn't stutter
