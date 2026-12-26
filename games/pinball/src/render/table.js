@@ -62,7 +62,7 @@ function spaceFloor(c) {
 }
 
 /** The table's name in an arc across the middle. */
-function logo(c, word, [hi, mid, lo], edge, room = 316) {
+export function logo(c, word, [hi, mid, lo], edge, room = 316) {
   c.save(); c.textAlign = 'center'; c.font = 'italic 900 58px "Arial Black", "Avenir Next", Impact, system-ui, sans-serif';
   const widths = [...word].map((ch) => c.measureText(ch).width), total = widths.reduce((a, b) => a + b, 0), fitK = Math.min(1, room / total);
   let along = -total / 2;

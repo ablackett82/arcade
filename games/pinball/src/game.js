@@ -22,7 +22,7 @@ export const freshSave = () => ({ caught: {}, shiny: {}, trophies: {}, unlocked:
 
 function newPlayer(n) {
   return {
-    n, score: 0, ball: 1, extra: 0, extrasGiven: 0, bonusX: 1, nova: [false, false, false, false],
+    n, owed: [], score: 0, ball: 1, extra: 0, extrasGiven: 0, bonusX: 1, nova: [false, false, false, false],
     bankL: [false, false, false], bankR: [false, false, false], kick: [true, true],
     count: { blocks: 0, safari: 0, boss: 0 }, visits: { blocks: 0, safari: 0, boss: 0 }, lit: { blocks: false, safari: false, boss: false },
     locks: 0, lockLit: false, multis: 0, mission: 0, played: 0, won: 0, wizards: 0, spins: 0, bossLevel: 0,
@@ -80,7 +80,7 @@ export class Game {
   trophy(id) { if (!this.demo && !this.save.trophies[id]) { this.save.trophies[id] = 1; this.emit('trophy', { id }); } }
 
   // ---- scoring ----
-  get multiplier() { return (this.power.double ? 2 : 1) * (this.power.topsy ? 3 : 1) * (this.power.antigrav ? 2 : 1) * (this.haps.some((h) => h.id === 'dimension') ? 2 : 1); }
+  get multiplier() { return (this.stormy ? 2 : 1) * (this.power.double ? 2 : 1) * (this.power.topsy ? 3 : 1) * (this.power.antigrav ? 2 : 1) * (this.haps.some((h) => h.id === 'dimension') ? 2 : 1); }
   add(n, x, y, o = {}) {
     n = Math.round(n * this.multiplier / 10) * 10;
     const p = this.p, before = p.score;
@@ -372,15 +372,18 @@ export class Game {
   }
 
   // ---- the ball storm: every ball becomes three, every second ----
+  /** From the start of a storm until most of its balls have gone. Nothing else may butt in: it is worth too much. */
+  get stormy() { return !!this.storm || (this.world === 'space' && !this.multi && !this.wizard && this.balls.length > 6); }
+
   startStorm() {
     if (this.storm || this.w) return;
-    this.hush(true);
+    this.hush(true); this.power.antigrav = 0; if (this.hole) this.hole.until = 0;
     this.multi = null; // one storm to a multiball, or they would feed each other for ever
     this.storm = { t: 0, len: sec(12), peak: 1 };
     this.setSaver(12);
     this.door = [true, true, true];
     this.emit('storm');
-    this.msg('BALL STORM', '1 3 9 27 81 !!!', { kind: 'big', ticks: 130 });
+    this.msg('BALL STORM', 'DOUBLE SCORES!', { kind: 'big', ticks: 130 });
   }
 
   stepStorm() {
@@ -494,7 +497,7 @@ export class Game {
   // ---- the portal and its doors ----
   get portalReady() {
     const { lit } = this.p;
-    if (this.storm) return false;
+    if (this.stormy) return false;
     if (this.wizard) return true;
     if (this.multi) return this.multi.super;
     return this.p.lockLit || this.wizardLit || (!this.mission && (lit.blocks || lit.safari || lit.boss));
@@ -540,6 +543,8 @@ export class Game {
     this.emit('portal', { x: this.tb.PORTAL.x, y: this.tb.PORTAL.y });
     this.shot('portal', b);
     const out = () => this.eject(b);
+    // a storm may break out while the ball is being held: then whatever this was can wait
+    const then = (t, go, undo) => this.hold(b, t, () => { if (!this.stormy) return go(); undo?.(); out(); });
     if (this.wizard) return this.hold(b, 20, out);
     if (this.multi) {
       if (this.multi.super) {
@@ -555,12 +560,12 @@ export class Game {
       this.add(1e6, this.tb.PORTAL.x, this.tb.PORTAL.y, { big: true });
       return this.hold(b, 30, out);
     }
-    if (this.wizardLit) return this.hold(b, 60, () => this.startWizard(b));
+    if (this.wizardLit) return then(60, () => this.startWizard(b));
     if (p.lockLit) {
       p.lockLit = false; p.locks++;
       this.add(2e6, T.CX, 440, { big: true });
       const need = this.locksNeeded;
-      if (p.locks >= need) { p.locks = 0; return this.hold(b, 130, () => this.startMulti(b)); }
+      if (p.locks >= need) return then(130, () => { p.locks = 0; this.startMulti(b); }, () => { p.locks--; p.lockLit = true; });
       this.emit('lock', { n: p.locks });
       this.msg(`BALL ${p.locks} LOCKED`, `${need - p.locks} MORE FOR MULTIBALL`, { color: '#5cff9a', ticks: 120 });
       return this.hold(b, 90, out);
@@ -571,7 +576,7 @@ export class Game {
       this.msg('TIME WARP', '+12 SECONDS');
       return this.hold(b, 50, out);
     }
-    for (const w of ['blocks', 'safari', 'boss']) if (p.lit[w]) return this.hold(b, 70, () => this.enterWorld(w));
+    for (const w of ['blocks', 'safari', 'boss']) if (p.lit[w]) return then(70, () => this.enterWorld(w));
     return this.startMission(b);
   }
 
@@ -588,8 +593,8 @@ export class Game {
     this.add((ramp ? 500e3 : orbit ? 400e3 : 250e3) * this.combo, at.x, at.y - 40, { big: this.combo > 1 });
     if (this.combo >= 2) { this.emit('combo', { n: this.combo }); this.msg(`${this.combo}X COMBO`, short(this.combo * 500e3), { ticks: 70 }); }
     if (this.combo >= 5) this.trophy('combo');
-    if (this.combo === 3) this.dropGem();
-    if (this.combo === 4 && !this.wizard) this.usePower('antigrav', T.CX, 500);
+    if (this.combo === 3 && !this.stormy) this.dropGem();
+    if (this.combo === 4 && !this.wizard && !this.stormy) this.usePower('antigrav', T.CX, 500);
     if (this.wizard && name !== 'portal') this.jackpot(5e6 + 0.5e6 * this.wizard.hits++, at);
     else if (this.multi && this.multi.lit.delete(name)) {
       this.jackpot(4e6 + 1e6 * this.multi.jackpots++, at);
@@ -1061,6 +1066,10 @@ export class Game {
 
   usePower(kind, x, y) {
     const def = POWERS[kind];
+    if (this.stormy) { // kept for when the storm has blown over
+      if (this.p.owed.length < 3) this.p.owed.push(kind);
+      this.add(500e3, x, y); this.msg(def.name, 'SAVED FOR LATER', { ticks: 70, color: def.c }); return;
+    }
     this.emit('power', { kind, x, y });
     this.add(500e3, x, y);
     this.msg(def.name, def.hint ?? '', { ticks: 100, color: def.c });
@@ -1088,8 +1097,9 @@ export class Game {
       else if (m.prize === 'lock') { this.p.lockLit = true; this.msg('LOCK IS LIT', 'SHOOT THE PORTAL'); }
       return;
     }
-    if (running && !this.wizard && !this.storm && !this.power.antigrav && this.tick > this.holeAt) { this.holeAt = this.tick + sec(this.rand(45, 75)); this.openHole(); }
-    if (!running || this.mission || this.multi || this.wizard || this.storm || this.tick < this.visitorAt) return;
+    if (this.p.owed.length && running && !this.stormy && !this.wizard && !this.mission && !this.power.antigrav && !this.haps.length && this.tick > (this.owedAt ?? 0)) { this.owedAt = this.tick + sec(3); this.usePower(this.p.owed.shift(), T.CX, 600); }
+    if (running && !this.wizard && !this.stormy && !this.power.antigrav && this.tick > this.holeAt) { this.holeAt = this.tick + sec(this.rand(45, 75)); this.openHole(); }
+    if (!running || this.mission || this.multi || this.wizard || this.stormy || this.tick < this.visitorAt) return;
     this.visitorAt = this.tick + sec(this.rand(35, 55));
     const left = this.rng() < 0.5;
     this.actors.push({ type: 'visitor', kind: this.december ? 'santa' : 'ufo', x: left ? -40 : 640, y: this.rand(560, 630), r: 28, vx: left ? 95 : -95, vy: 0, hp: 1, e: 0.7, born: this.tick });
@@ -1142,7 +1152,7 @@ export class Game {
       if (Math.abs(b.x - m.x) < 25 && b.y < 460 && b.y > 430 && b.vy < 0) { b.rail = { i, s: 2, v: -b.vy, made: false }; this.emit('rampIn', { x: m.x, y: 455 }); return; }
     }
     if (Math.abs(b.x - this.tb.PORTAL.x) < 36 && b.y > this.tb.PORTAL.y - 26 && b.y < this.tb.PORTAL.y + 18) {
-      if (this.storm) { b.vy = 420; b.vx = this.rand(-90, 90); b.y = this.tb.PORTAL.y + 20; this.add(250e3, b.x, b.y); } else this.enterPortal(b);
+      if (this.stormy) { b.vy = 420; b.vx = this.rand(-90, 90); b.y = this.tb.PORTAL.y + 20; this.add(250e3, b.x, b.y); } else this.enterPortal(b);
     }
   }
 
@@ -1306,7 +1316,7 @@ export class Game {
     if (this.video) return 'video';
     if (this.w) return this.w.outro ? 'win' : this.w.name;
     if (this.wizard) return 'wizard';
-    if (this.storm) return 'wizard';
+    if (this.stormy) return 'wizard';
     if (this.multi) return 'multi';
     if (this.phase === 'bonus') return 'bonus';
     if (this.mission) return 'mission';
