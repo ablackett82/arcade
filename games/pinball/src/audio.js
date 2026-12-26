@@ -29,13 +29,17 @@ export const TRACKS = {
   wizard: { bpm: 168, chords: 'E B C#m A E B A B', k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', bass: '0303030303030303', arp: '0123232101232321', leadType: 'sawtooth',
     lead: 'E5:4 G#5:4 B5:6 A5:2 | F#5:4 B5:4 D#5:4 F#5:4 | G#5:4 E5:4 C#6:6 B5:2 | A5:4 C#6:4 E6:8 | B5:4 G#5:4 E5:4 G#5:4 | F#5:3 G#5:3 F#5:2 B5:8 | C#6:4 B5:4 A5:4 G#5:4 | F#5:4 A5:4 B5:8' },
   video: { bpm: 156, chords: 'Am G F E', k: 'x...x...x...x...', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', bass: '0.0.3.0.0.0.3.0.', arp: '0123012301230123', leadType: 'square', lead: 'A5:2 E5:2 C5:2 E5:2 A5:4 C6:4 | B5:2 G5:2 D5:2 G5:2 B5:8 | A5:2 F5:2 C5:2 F5:2 A5:4 C6:4 | B5:4 G#5:4 E5:8' },
+  chip: { bpm: 150, chords: 'C Am F G C Am Dm G', k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', bass: '0.3.0.3.0.3.0.3.', arp: '0123210301232103', leadType: 'square', lead: 'G5:2 E5:2 G5:2 C6:4 G5:2 E5:4 | A5:2 E5:2 C5:2 E5:4 A5:2 C6:4 | F5:2 A5:2 C6:4 A5:2 F5:2 A5:4 | G5:4 D5:4 B5:8 | C6:2 G5:2 E5:2 G5:4 C6:2 E6:4 | C6:4 A5:4 E5:8 | F5:2 F5:2 A5:4 D6:4 A5:4 | B5:4 G5:4 G5:8' },
+  chase: { bpm: 152, chords: 'Em Em C D Em Em Am B', k: 'x..x..x.x..x..x.', s: '....x.......x..x', h: 'xxxxxxxxxxxxxxxx', bass: '0030030000300303', arp: '0213021302130213', leadType: 'sawtooth', lead: 'E5:2 G5:2 B5:4 A5:2 G5:2 F#5:4 | E5:4 B4:4 E5:8 | C5:2 E5:2 G5:4 E5:4 C5:4 | D5:4 F#5:4 A5:8 | E5:2 G5:2 B5:4 D6:4 B5:4 | G5:4 E5:4 B5:8 | C6:4 A5:4 E5:4 A5:4 | B5:4 F#5:4 D#5:8' },
+  fight: { bpm: 160, chords: 'Am Am F G Am Am F E', k: 'x...x..xx...x...', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', bass: '0.00.03.0.00.030', arp: '3210321032103210', leadType: 'sawtooth', lead: 'A4:2 A4:2 C5:2 A4:2 D5:2 C5:2 A4:4 | E5:2 D5:2 C5:4 A4:8 | F5:4 E5:4 C5:8 | G5:4 F5:4 D5:8 | A5:2 A5:2 G5:2 E5:2 D5:4 C5:4 | A4:4 C5:4 E5:8 | F5:4 A5:4 C6:8 | B5:4 G#5:4 E5:8' },
+  deep: { bpm: 104, chords: 'Am Em F C Dm Am F G', k: 'x.......x.......', s: '........x.......', h: '....x.......x.x.', bass: '0.......0...3...', arp: '0.1.2.3.2.1.0.3.', leadType: 'triangle', lead: 'E5:8 A5:8 | G5:12 E5:4 | F5:8 C6:8 | G5:16 | A5:8 F5:4 D5:4 | E5:12 C5:4 | A5:8 C6:8 | D6:8 B5:8' },
   bonus: { bpm: 132, chords: 'C F G C', k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', bass: '0.2.3.2.0.2.3.2.', arp: '0123012301230123', lead: '' },
   win: { bpm: 140, chords: 'C G Am F C G F C', k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', bass: '0.0.2.2.3.3.2.2.', arp: '0123012301230123', leadType: 'sawtooth', lead: 'C5:2 C5:2 C5:2 G5:6 E5:4 | D5:4 G5:4 B5:8 | C6:4 B5:2 A5:2 E5:8 | F5:4 A5:4 C6:8 | G5:4 E5:4 C5:4 E5:4 | D5:4 G5:4 G5:8 | A5:4 G5:4 F5:4 D5:4 | C5:4 E5:4 C6:8' },
   over: { bpm: 84, chords: 'Am F C G', k: 'x.......x.......', s: '........x.......', h: '................', bass: '0.......0.......', arp: '0...1...2...3...', leadType: 'triangle', lead: 'E5:8 C5:8 | A4:8 C5:8 | G4:8 E5:8 | D5:16' },
 };
 for (const t of Object.values(TRACKS)) { t.c = t.chords.split(' ').map(chord); t.bars = t.c.length; t.steps = new Map(); if (t.lead) for (const n of tune(t.lead).notes) t.steps.set(n.at, n); }
 
-const SAY = { multiball: 'Multiball!', super: 'Super jackpot!', jackpot: 'Jackpot!', storm: 'Ball storm!', wizard: 'Supernova!', extra: 'Extra ball!', gasp: 'Mash! Mash! Mash!', gaspSaved: 'Not today!', skill: 'Skill shot!', bossDead: 'Mothership destroyed!', missionWon: 'Mission complete!', hole: 'Black hole!', legend: 'A legendary has appeared!', tilt: 'Tilt!', gameover: 'Game over' };
+const SAY = { ko: 'Knock out!', breach: 'Hull breach!', freeze: 'Time freeze!', morph: 'New table!', multiball: 'Multiball!', super: 'Super jackpot!', jackpot: 'Jackpot!', storm: 'Ball storm!', wizard: 'Supernova!', extra: 'Extra ball!', gasp: 'Mash! Mash! Mash!', gaspSaved: 'Not today!', skill: 'Skill shot!', bossDead: 'Mothership destroyed!', missionWon: 'Mission complete!', hole: 'Black hole!', legend: 'A legendary has appeared!', tilt: 'Tilt!', gameover: 'Game over' };
 
 export class Sound {
   constructor() { this.ctx = null; this.music = 0.6; this.sfx = 0.8; this.voice = false; this.track = null; this.want = null; this.heat = 0; this.last = {}; this.live = 0; }
@@ -194,6 +198,45 @@ export class Sound {
       case 'ui': this.tone(880, 0.05, { type: 'square', vol: 0.12 }); break;
       case 'star': this.run([84, 91], 0.05, sq); break;
       case 'crash': this.blast(1.2); break;
+      case 'hap': this.run(e.light ? [67, 74, 79] : [52, 59, 64, 71, 76], e.light ? 0.06 : 0.075, { type: 'sawtooth', vol: 0.15, dur: 0.3 }); if (!e.light) this.blast(1); break;
+      case 'hapWon': this.blast(1.5); this.run([67, 72, 76, 79, 76, 79, 84, 88], 0.08, { type: 'square', vol: 0.15, dur: 0.2 }); break;
+      case 'morph': for (let i = 0; i < 14; i++) this.noise(0.07, { vol: 0.35, at: t + i * 0.085, type: 'bandpass', f: 500 + i * 160 }); this.tone(60, 1.5, { type: 'sawtooth', to: 480, vol: 0.2 }); this.blast(2); break;
+      case 'coin': this.run([83, 88], 0.05, { type: 'square', vol: 0.1 }); break;
+      case 'zapbolt': this.noise(0.22, { vol: 0.5, type: 'highpass', f: 1500 }); this.tone(1800, 0.2, { type: 'sawtooth', to: 90, vol: 0.22 }); break;
+      case 'flare': this.noise(0.35, { vol: 0.4, type: 'bandpass', f: 500, to: 2600 }); break;
+      case 'meow': this.tone(520, 0.5, { type: 'sawtooth', to: 860, vol: 0.16, cut: 1900, attack: 0.05 }); this.tone(860, 0.45, { type: 'sawtooth', to: 430, vol: 0.16, cut: 1700, at: t + 0.34 }); break;
+      case 'swat': this.noise(0.08, { vol: 0.5, f: 1600 }); this.tone(240, 0.12, { type: 'triangle', to: 90, vol: 0.5 }); break;
+      case 'munch': this.tone(e.n % 2 ? 420 : 560, 0.08, { type: 'square', to: e.n % 2 ? 620 : 380, vol: 0.13 }); break;
+      case 'ghost': this.run([72, 79, 84, 91], 0.05, sq); break;
+      case 'ghosted': case 'pongLost': case 'rivalStar': this.run([64, 60, 55], 0.09, sq); break;
+      case 'pong': this.tone(480, 0.07, { type: 'square', vol: 0.16 }); break;
+      case 'pongPoint': this.run([76, 83, 88], 0.07, sq); break;
+      case 'drop': this.tone(130, 0.09, { type: 'square', to: 70, vol: 0.22 }); break;
+      case 'line': this.run([72, 76, 79, 84, 88, 91], 0.045, { type: 'square', vol: 0.15 }); break;
+      case 'chuff': this.noise(0.16, { vol: 0.25, type: 'bandpass', f: 900 }); break;
+      case 'loot': this.blast(0.9); this.run([84, 88, 91, 96], 0.04, { type: 'triangle', vol: 0.25 }); break;
+      case 'grab': this.tone(90, 0.8, { type: 'sawtooth', to: 220, vol: 0.4, cut: 700 }); break;
+      case 'splash': this.noise(0.45, { vol: 0.4, type: 'bandpass', f: 1400, to: 300 }); break;
+      case 'quack': for (const k of [0, 0.13]) this.tone(480, 0.1, { type: 'sawtooth', to: 330, vol: 0.3, cut: 1500, at: t + k }); break;
+      case 'stomp': this.blast(3); this.tone(70, 0.6, { type: 'sine', to: 25, vol: 1 }); break;
+      case 'boing': this.tone(160, 0.4, { type: 'triangle', to: 900, vol: 0.35 }); break;
+      case 'tickle': this.run([84, 88, 84, 88, 91], 0.05, { type: 'triangle', vol: 0.25 }); break;
+      case 'freeze': this.tone(2400, 0.9, { type: 'sine', to: 140, vol: 0.25 }); this.dip(0.15); break;
+      case 'timeshot': this.tone(180, 0.35, { type: 'sawtooth', to: 1900, vol: 0.22 }); this.noise(0.2, { vol: 0.35, f: 3000 }); break;
+      case 'fuseTick': this.tone(700 + e.q * 900, 0.06, { type: 'square', vol: 0.2 }); break;
+      case 'breach': this.blast(4); this.noise(1.6, { vol: 0.5, type: 'bandpass', f: 300, to: 4000 }); break;
+      case 'tunnel': this.tone(80, 1.6, { type: 'sawtooth', to: 1400, vol: 0.2 }); this.tone(1600, 1.4, { type: 'sine', to: 70, vol: 0.25 }); break;
+      case 'planet': this.run([60, 67, 72, 76, 79].map((n) => n + e.n), 0.07, { type: 'triangle', vol: 0.3, dur: 0.5, send: 0.6 }); this.blast(1); break;
+      case 'swing': this.noise(0.12, { vol: 0.25, type: 'bandpass', f: 600, to: 2400 }); break;
+      case 'punch': this.noise(0.1, { vol: 0.6, f: 1500 }); this.tone(190, 0.14, { type: 'triangle', to: 50, vol: 0.8 }); break;
+      // Breakout's own beeps
+      case 'bkBrick': this.tone(980, 0.05, { type: 'square', vol: 0.16 }); break;
+      case 'bkPaddle': this.tone(490, 0.06, { type: 'square', vol: 0.16 }); break;
+      case 'bkWall': this.tone(245, 0.05, { type: 'square', vol: 0.12 }); break;
+      case 'bkLost': this.tone(220, 0.65, { type: 'square', to: 55, vol: 0.18 }); break;
+      case 'gong': this.tone(196, 1.4, { type: 'triangle', vol: 0.4 }); this.tone(293, 1.1, { type: 'sine', vol: 0.25 }); break;
+      case 'ko': this.blast(2.5); this.run([60, 55, 48], 0.16, { type: 'sawtooth', vol: 0.2, dur: 0.5 }); break;
+      case 'fight': this.tone(130, 0.9, { type: 'sawtooth', to: 520, vol: 0.25 }); break;
     }
   }
 }

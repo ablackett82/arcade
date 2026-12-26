@@ -132,7 +132,7 @@ export class Flipper {
 
   /** Collide with b. Returns { speed, t } (t: 0 at the pivot, 1 at the tip) or null. */
   collide(b) {
-    const reach = this.len + 34;
+    const reach = this.len + this.r0 + b.r + 11;
     if (Math.abs(b.x - this.px) > reach || Math.abs(b.y - this.py) > reach) return null;
     const ux = Math.cos(this.a), uy = Math.sin(this.a);
     const t = Math.max(0, Math.min(1, ((b.x - this.px) * ux + (b.y - this.py) * uy) / this.len));

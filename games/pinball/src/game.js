@@ -2,7 +2,8 @@
 // 1/60 s, and what happened is left in `events` for the screen and the speakers.
 import { SUB, DT, BALL_R, MAX_SPEED, circ, touching, touchingBox, bounce, ballBall, Flipper } from './physics.js';
 import * as T from './table.js';
-import { MISSIONS, WORLDS, NEEDS, CREATURES, RARITY, BLOCKS, POWERS, short } from './data.js';
+import { make, Director } from './happen.js';
+import { HAPPENINGS, MISSIONS, WORLDS, NEEDS, CREATURES, RARITY, BLOCKS, POWERS, short } from './data.js';
 
 const G = 900;                 // how steep the table is
 const FLOAT = -230;            // and in antigravity, when everything drifts up
@@ -12,12 +13,12 @@ export const HOLE_REACH = 135;
 const HOLE_CATCH = 66;
 const sec = (s) => Math.round(s * 60);
 const SHOTS = ['orbitL', 'rampL', 'rampR', 'orbitR'];
-const HELPER_POST = circ(T.CX, 940, 9, { hit: 'helper', e: 0.85 });
+const HELPER_POSTS = Object.fromEntries(T.TABLES.map((t) => [t.id, circ(T.CX, 940 + t.dy, 9, { hit: 'helper', e: 0.85 })]));
 const DEG = Math.PI / 180;
 const SENSE_L = [T.ARC.x + 287 * Math.cos(-135 * DEG), T.ARC.y + 287 * Math.sin(-135 * DEG)];
 const SENSE_R = [T.ARC.x + 251 * Math.cos(-42 * DEG), T.ARC.y + 251 * Math.sin(-42 * DEG)];
 
-export const freshSave = () => ({ caught: {}, shiny: {}, trophies: {}, unlocked: {} });
+export const freshSave = () => ({ caught: {}, shiny: {}, trophies: {}, unlocked: {}, seen: {} });
 
 function newPlayer(n) {
   return {
@@ -26,6 +27,7 @@ function newPlayer(n) {
     count: { blocks: 0, safari: 0, boss: 0 }, visits: { blocks: 0, safari: 0, boss: 0 }, lit: { blocks: false, safari: false, boss: false },
     locks: 0, lockLit: false, multis: 0, mission: 0, played: 0, won: 0, wizards: 0, spins: 0, bossLevel: 0,
     tally: null, credit: [0, 0],
+    level: 0, haps: 0, since: 0, seen: {}, // the table being played, and the happenings so far
   };
 }
 
@@ -38,9 +40,9 @@ export class Game {
     this.cur = 0;
     this.tick = 0;
     this.events = [];
-    this.L = new Flipper(196, 876, 90, 1);
-    this.R = new Flipper(404, 876, 90, -1);
     this.world = 'space';
+    this.haps = []; this.director = new Director(this); this.CX = T.CX;
+    this.setTable();
     this.balls = [];
     this.actors = [];
     this.shots = [];       // laser bolts
@@ -57,6 +59,18 @@ export class Game {
     if (only) { this.resetBall(); this.p.visits[only] = 0; this.enterWorld(only); } else this.startBall();
   }
 
+  /** The table being played on: a new one every so often. */
+  get tb() { return T.TABLES[this.p.level % T.TABLES.length]; }
+  setTable() { this.setFlippers(this.tb.flippers); }
+  setFlippers(list) { this.flips = list.map((f) => Object.assign(new Flipper(f.x, f.y, f.len, f.side, f), { home: f.x })); [this.L, this.R] = this.flips; }
+  get bumpers() { return this.tb.carousel ? this.tb.movers : this.tb.BUMPERS; }
+  /** Wins are worth more on later tables. */
+  get levelBonus() { return 1 + 0.25 * Math.min(8, this.p.level); }
+  /** Each new table leans a little more than the last, and so does any table the longer one ball lasts,
+   *  so that a good player's game still comes to an end and nobody waits too long for their turn. */
+  get steep() { return this.opts.longSaver || this.w ? 1 : Math.min(1.5, 1 + 0.06 * Math.min(6, this.p.level) + 0.05 * Math.max(0, (this.tick - (this.ballAt ?? 0)) / 3600 - 2)); }
+  get gravity() { let k = this.power.antigrav > 0 ? FLOAT : G * this.steep; for (const h of this.haps) if (h.gravity) k *= h.gravity; return k; }
+
   get p() { return this.players[this.cur]; }
   emit(t, data = {}) { this.events.push({ t, ...data }); }
   msg(big, small = '', o = {}) { this.emit('msg', { big, small, ...o }); }
@@ -66,14 +80,14 @@ export class Game {
   trophy(id) { if (!this.demo && !this.save.trophies[id]) { this.save.trophies[id] = 1; this.emit('trophy', { id }); } }
 
   // ---- scoring ----
-  get multiplier() { return (this.power.double ? 2 : 1) * (this.power.topsy ? 3 : 1) * (this.power.antigrav ? 2 : 1); }
+  get multiplier() { return (this.power.double ? 2 : 1) * (this.power.topsy ? 3 : 1) * (this.power.antigrav ? 2 : 1) * (this.haps.some((h) => h.id === 'dimension') ? 2 : 1); }
   add(n, x, y, o = {}) {
     n = Math.round(n * this.multiplier / 10) * 10;
     const p = this.p, before = p.score;
     p.score += n;
     p.credit[this.lastSide] += n;
     if (x !== undefined) this.emit('score', { x, y, n, ...o });
-    if (!this.only) for (const [i, at] of [60e6, 300e6].entries()) if (before < at && p.score >= at && p.extrasGiven <= i) this.extraBall();
+    if (!this.only) for (const [i, at] of [150e6, 1e9].entries()) if (before < at && p.score >= at && p.extrasGiven <= i) this.extraBall();
     if (p.score >= 100e6) this.trophy('m100');
     if (p.score >= 500e6) this.trophy('m500');
     if (p.score >= 1e9) this.trophy('billion');
@@ -89,7 +103,8 @@ export class Game {
 
   // ---- balls ----
   resetBall() {
-    this.balls = []; this.actors = []; this.shots = []; this.blasts = []; this.later = [];
+    this.balls = []; this.actors = []; this.shots = []; this.blasts = []; this.later = []; this.haps = [];
+    this.director = new Director(this);
     this.door = [true, true, true]; this.doorShut = 0;
     this.mission = null; this.multi = null; this.wizard = null; this.w = null; this.video = null; this.gasp = null; this.mystery = null;
     this.tilted = false; this.tiltMeter = 0; this.gasped = false;
@@ -105,8 +120,9 @@ export class Game {
   }
 
   startBall() {
+    this.ballAt = this.tick;
     this.world = 'space';
-    this.resetBall();
+    this.resetBall(); this.setTable();
     const p = this.p;
     p.kick = [true, true];
     p.bonusX = 1;
@@ -167,8 +183,10 @@ export class Game {
     if (this.phase === 'ended') return;
     if (this.video) { this.stepVideo(left, right); return; }
     if (this.gasp) { this.stepGasp(tapL || tapR); return; }
+    const hands = { left, right, tapL, tapR }, whole = this.haps.find((h) => h.full);
+    if (whole) { whole.tick(hands); this.haps = this.haps.filter((h) => !h.done); return; }
 
-    this.L.on = left && !this.tilted; this.R.on = right && !this.tilted;
+    for (const f of this.flips) f.on = (f.side > 0 ? left : right) && !this.tilted;
     if (!this.tilted) {
       if (tapL) { this.emit('flip', { side: 0 }); this.turnNova(-1); this.fire(this.L); }
       if (tapR) { this.emit('flip', { side: 1 }); this.turnNova(1); this.fire(this.R); }
@@ -182,6 +200,10 @@ export class Game {
       if (this.saver) this.saver--;
       for (const k in this.power) if (this.power[k] && --this.power[k] === 0) this.emit('powerEnd', { kind: k });
       if (this.storm) this.stepStorm();
+    }
+    if (this.world === 'space') {
+      if (this.tb.carousel) T.turn(this.tb, this.tick / 60);
+      if (this.tb.slide) for (const f of this.flips) f.px = f.home + Math.sin(this.tick / 55) * this.tb.slide;
     }
 
     for (let i = 0; i < SUB; i++) this.substep(i);
@@ -197,7 +219,47 @@ export class Game {
       if (this.wizard) this.stepWizard();
       this.stepVisitors(running);
     }
+    if (this.haps.length) { for (const h of [...this.haps]) { h.tick(hands); if (h.full) break; } this.haps = this.haps.filter((h) => !h.done); }
+    this.director.tick(running);
     this.checkDrained();
+  }
+
+  // ---- the happenings (happen.js) ----
+  begin(id, o) {
+    const def = HAPPENINGS[id], p = this.p;
+    this.emit('hap', { id, name: def.name, hint: def.hint, c: def.c, light: !!def.light });
+    this.msg(def.name, def.hint, { kind: 'mission', ticks: 110, color: def.c });
+    const h = make(id, this, o);
+    this.haps.push(h);
+    p.seen[id] = (p.seen[id] ?? 0) + 1;
+    if (def.tier) { p.haps++; p.since++; }
+    if (!this.demo) { this.save.seen ??= {}; this.save.seen[id] = (this.save.seen[id] ?? 0) + 1; }
+    return h;
+  }
+  /** Bring them to an early end: all of them, or just the big ones. */
+  hush(all) { for (const h of this.haps) if (all || !h.def.light) h.finish(false); this.haps = this.haps.filter((h) => !h.done); }
+
+  /** Back from somewhere else, by way of the portal. */
+  comeHome(b) {
+    if (!b || !this.balls.includes(b)) b = this.balls.find((o) => !o.inLane) ?? this.makeBall(0, 0, 0, 0);
+    Object.assign(b, { rail: null, swirl: null, grabbed: false, flat: 0, inLane: false });
+    this.hold(b, 40, () => { this.eject(b); this.setSaver(3); });
+    this.emit('home');
+  }
+
+  /** The whole table is taken apart and built again as the next one. */
+  upgrade() {
+    const from = this.tb, p = this.p;
+    this.hush(true);
+    p.level++; p.since = 0;
+    this.actors = []; this.shots = []; this.blasts = [];
+    this.door = [true, true, true]; this.doorShut = 0;
+    this.setTable();
+    if (p.level >= T.TABLES.length - 1) this.trophy('builder');
+    this.emit('morph', { from: from.id, to: this.tb.id });
+    const n = this.add(3e6 * p.level);
+    this.msg(this.tb.name, `TABLE ${p.level + 1}  ${short(n)}`, { kind: 'big', ticks: 170 });
+    this.balls.filter((b) => !b.inLane).forEach((b, i) => { b.rail = b.swirl = null; b.grabbed = false; b.flat = 0; this.hold(b, 130 + i * 30, () => { this.eject(b); this.setSaver(5); }); });
   }
 
   turnNova(d) {
@@ -207,32 +269,34 @@ export class Game {
   }
 
   substep(n) {
-    this.L.update(DT); this.R.update(DT);
-    const balls = this.balls, { actors, L, R } = this, hole = this.hole;
-    const float = this.power.antigrav > 0, post = this.opts.post;
+    const balls = this.balls, { actors, flips, haps } = this, hole = this.hole, main = this.world === 'space', tb = this.tb, key = main ? tb.id : this.world;
+    const pull = this.gravity, post = this.opts.post && HELPER_POSTS[main ? tb.id : 'space'];
+    for (const f of flips) f.update(DT);
     for (let k = 0; k < balls.length; k++) {
       const b = balls[k];
       if (b.held) continue;
       if (b.rail) { this.ride(b); continue; }
       if (b.swirl) { this.swirl(b); continue; }
-      b.vy += (float && !b.inLane ? FLOAT : G) * DT;
+      if (haps.length) { let taken = false; for (const h of haps) if (h.pre?.(b)) taken = true; if (taken) continue; }
+      b.vy += (b.inLane ? G : pull) * DT;
       if (hole) this.pull(b);
       const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
       if (v > MAX_SPEED) { b.vx *= MAX_SPEED / v; b.vy *= MAX_SPEED / v; }
       b.px = b.x; b.py = b.y;
       b.x += b.vx * DT; b.y += b.vy * DT;
-      for (const c of T.nearby(this.world, b.x, b.y)) {
+      for (const c of T.nearby(key, b.x, b.y)) {
         if (c.gate && b.inLane) continue;
         if (c.hit === 'door' && !this.door[c.i]) continue;
         const h = touching(b, c);
         if (h) this.struck(b, c, h.nx, h.ny, h.pen);
       }
-      if (post) { const h = touching(b, HELPER_POST); if (h) { const s = bounce(b, h.nx, h.ny, h.pen, 0.85); if (s > 60) this.emit('post', { x: b.x, y: b.y, speed: s }); } }
-      if (b.y > 770) for (let i = 0; i < 2; i++) {
-        const f = i ? R : L, h = f.collide(b);
+      if (main && tb.carousel) for (const c of tb.movers) { const h = touching(b, c); if (h) this.struck(b, c, h.nx, h.ny, h.pen); }
+      if (post) { const h = touching(b, post); if (h) { const s = bounce(b, h.nx, h.ny, h.pen, 0.85); if (s > 60) this.emit('post', { x: b.x, y: b.y, speed: s }); } }
+      if (b.y > 540) for (const f of flips) {
+        const h = f.collide(b);
         if (!h) continue;
         b.combo = 0;
-        if (f.on) this.lastSide = i;
+        if (f.on) this.lastSide = f.side > 0 ? 0 : 1;
         if (h.speed > 250) this.emit('thwack', { x: b.x, y: b.y, speed: h.speed });
       }
       for (let i = 0; i < actors.length; i++) { const a = actors[i]; if (!a.gone && !a.soft) this.meet(b, a); }
@@ -310,6 +374,7 @@ export class Game {
   // ---- the ball storm: every ball becomes three, every second ----
   startStorm() {
     if (this.storm || this.w) return;
+    this.hush(true);
     this.multi = null; // one storm to a multiball, or they would feed each other for ever
     this.storm = { t: 0, len: sec(12), peak: 1 };
     this.setSaver(12);
@@ -345,7 +410,7 @@ export class Game {
 
   /** Riding a ramp or wire: gravity along the track; too slow and it rolls back out. */
   ride(b) {
-    const { rail } = b, track = T.RAILS[rail.i];
+    const { rail } = b, track = this.tb.RAILS[rail.i];
     const at = track.at(rail.s);
     rail.v += G * 0.85 * at.ty * DT - rail.v * 0.05 * DT;
     if (rail.s > track.crest) rail.v = Math.max(170, Math.min(900, rail.v));
@@ -441,11 +506,11 @@ export class Game {
   knockDoor(i, b) {
     this.door[i] = false;
     this.add(150e3, b.x, b.y);
-    this.emit('door', { i, x: T.DOOR[i], y: T.DOOR_Y });
+    this.emit('door', { i, x: this.tb.DOOR[i], y: this.tb.DOOR_Y });
     if (this.door.filter(Boolean).length === 1) { // two will do it: the last one falls by itself
       const last = this.door.indexOf(true);
       this.door[last] = false;
-      this.emit('door', { i: last, x: T.DOOR[last], y: T.DOOR_Y });
+      this.emit('door', { i: last, x: this.tb.DOOR[last], y: this.tb.DOOR_Y });
     }
     if (!this.door.some(Boolean)) this.msg('PORTAL OPEN', 'SHOOT THE MIDDLE', { color: '#c86aff' });
   }
@@ -453,17 +518,17 @@ export class Game {
   stepDoor() {
     if (this.world !== 'space') return;
     if (this.doorShut) {
-      const near = this.balls.some((b) => !b.held && !b.rail && Math.abs(b.x - T.CX) < 60 && b.y > 420 && b.y < 530);
+      const near = this.balls.some((b) => !b.held && !b.rail && Math.abs(b.x - this.tb.PORTAL.x) < 60 && b.y > this.tb.PORTAL.y - 36 && b.y < this.tb.PORTAL.y + 74);
       if (!near && --this.doorShut === 0) { if (!this.portalReady) { this.door = [true, true, true]; this.emit('doorUp'); } }
     } else if (this.portalReady && this.door.some(Boolean)) { this.door = [false, false, false]; this.emit('doorOpen'); }
   }
 
   /** Hide ball b in the portal, then do something with it. */
-  hold(b, ticks, then) { b.held = ticks; b.hidden = true; b.vx = b.vy = 0; b.x = T.PORTAL.x; b.y = T.PORTAL.y; b.then = then; }
+  hold(b, ticks, then) { b.held = ticks; b.hidden = true; b.vx = b.vy = 0; b.x = this.tb.PORTAL.x; b.y = this.tb.PORTAL.y; b.then = then; }
 
   eject(b) {
     b.held = 0; b.hidden = false; b.inLane = false;
-    b.x = b.px = T.PORTAL.x; b.y = b.py = 478;
+    b.x = b.px = this.tb.PORTAL.x; b.y = b.py = this.tb.PORTAL.y + 22;
     b.vx = (this.rng() < 0.5 ? -1 : 1) * this.rand(105, 135); b.vy = 250;
     this.doorShut = 40; this.door = [false, false, false];
     if (!this.multi && !this.wizard) this.setSaver(3);
@@ -472,7 +537,7 @@ export class Game {
 
   enterPortal(b) {
     const p = this.p;
-    this.emit('portal', { x: T.PORTAL.x, y: T.PORTAL.y });
+    this.emit('portal', { x: this.tb.PORTAL.x, y: this.tb.PORTAL.y });
     this.shot('portal', b);
     const out = () => this.eject(b);
     if (this.wizard) return this.hold(b, 20, out);
@@ -485,6 +550,10 @@ export class Game {
         this.msg('SUPER JACKPOT', short(n), { kind: 'jackpot', ticks: 150 });
       }
       return this.hold(b, 40, out);
+    }
+    if (this.haps.some((h) => !h.def.light)) { // whatever is going on comes first
+      this.add(1e6, this.tb.PORTAL.x, this.tb.PORTAL.y, { big: true });
+      return this.hold(b, 30, out);
     }
     if (this.wizardLit) return this.hold(b, 60, () => this.startWizard(b));
     if (p.lockLit) {
@@ -512,7 +581,7 @@ export class Game {
     this.combo = this.storm ? 1 : this.tick - this.comboAt < sec(6) ? Math.min(10, this.combo + 1) : 1;
     this.comboAt = this.tick;
     const ramp = name.startsWith('ramp'), orbit = name.startsWith('orbit');
-    const at = T.SHOTS[name];
+    const at = this.tb.SHOTS[name];
     if (ramp) { p.tally.ramps++; this.progress('safari', 1); }
     if (orbit) p.tally.orbits++;
     this.emit('shot', { name, combo: this.combo, x: b.x, y: b.y });
@@ -537,24 +606,26 @@ export class Game {
   }
 
   startMulti(b) {
+    this.hush();
     this.p.multis++;
     this.multi = { lit: new Set(SHOTS), jackpots: 0, super: false, supers: 0 };
     this.emit('multiball'); this.trophy('multi');
     this.msg('MULTIBALL', 'SHOOT EVERYTHING!', { kind: 'big', ticks: 170 });
     this.setSaver(18);
     this.eject(b);
-    for (let i = 1; i < 3; i++) this.after(i * 45, () => { this.eject(this.makeBall(T.PORTAL.x, T.PORTAL.y, 0, 0)); });
+    for (let i = 1; i < 3; i++) this.after(i * 45, () => { this.eject(this.makeBall(this.tb.PORTAL.x, this.tb.PORTAL.y, 0, 0)); });
   }
 
   // ---- the finale ----
   startWizard(b) {
+    this.hush(true);
     this.p.wizards++;
     this.mission = null; this.storm = null;
     this.wizard = { time: sec(50), hits: 0, from: this.p.score };
     this.emit('wizard'); this.trophy('wizard');
     this.msg('SUPERNOVA', 'EVERYTHING IS A JACKPOT', { kind: 'big', ticks: 240 });
     this.eject(b);
-    for (let i = 1; i < 5; i++) this.after(i * 35, () => this.wizard && this.eject(this.makeBall(T.PORTAL.x, T.PORTAL.y, 0, 0)));
+    for (let i = 1; i < 5; i++) this.after(i * 35, () => this.wizard && this.eject(this.makeBall(this.tb.PORTAL.x, this.tb.PORTAL.y, 0, 0)));
   }
 
   stepWizard() {
@@ -574,6 +645,7 @@ export class Game {
   // ---- missions ----
   startMission(b) {
     const def = MISSIONS[this.p.mission % MISSIONS.length];
+    this.hush();
     this.p.mission++; this.p.played++;
     this.emit('mission', { id: def.id });
     this.msg(def.name, def.hint, { kind: 'mission', ticks: 170, color: def.color });
@@ -657,6 +729,7 @@ export class Game {
     p.lit[name] = false; p.count[name] = 0; p.visits[name]++;
     if (!this.demo && !this.save.unlocked[name]) { this.save.unlocked[name] = 1; this.emit('unlock', { world: name }); }
     this.balls = []; this.actors = []; this.shots = []; this.power.topsy = this.power.antigrav = 0;
+    this.hush(true); this.setFlippers(T.TABLES[0].flippers);
     this.world = name === 'boss' ? 'arena' : name;
     this.w = { name, time: sec(def.secs), total: sec(def.secs), intro: 170, outro: 0, from: p.score, found: {}, caught: [], spawnIn: 0 };
     this.emit('world', { name });
@@ -703,9 +776,9 @@ export class Game {
   leaveWorld() {
     this.w = null; this.actors = []; this.shots = []; this.blasts = [];
     if (this.only) { this.finish(); return; }
-    this.world = 'space';
+    this.world = 'space'; this.setTable();
     this.emit('home');
-    this.eject(this.makeBall(T.PORTAL.x, T.PORTAL.y, 0, 0));
+    this.eject(this.makeBall(this.tb.PORTAL.x, this.tb.PORTAL.y, 0, 0));
     this.setSaver(10);
     this.visitorAt = this.tick + sec(20);
   }
@@ -848,6 +921,7 @@ export class Game {
     if (!h) return;
     const { nx, ny, pen } = h;
     if (a.type === 'gem') { this.takeGem(a); return; }
+    if (a.hap) { const v = bounce(b, nx, ny, pen, a.e, 0, 0, 0); if (v > 35 || a.type === 'arm') a.hap.hit(a, b, v); return; }
     if (this.power.fire && a.type !== 'boss' && a.type !== 'creature' && a.kind !== 'core') { this.damage(a, 9, b); return; }
     const speed = bounce(b, nx, ny, pen, a.e, 0, 0, 0);
     if (speed < 35) return;
@@ -866,6 +940,7 @@ export class Game {
 
   damage(a, n, by) {
     if (a.gone || a.soft) return;
+    if (a.hap) { a.hap.hit(a, by, 500); return; }
     a.hp -= n; a.hurt = this.tick;
     if (a.type === 'boss') { a.hp += n; this.bossHit(by ?? a, a, 500); return; }
     if (a.type === 'creature') {
@@ -964,7 +1039,7 @@ export class Game {
         s.y -= 7;
         const a = this.actors.find((o) => !o.gone && !o.soft && o.type !== 'gem' && !(o.born > this.tick) && Math.abs(o.x - s.x) < (o.w ?? o.r) + 3 && Math.abs(o.y - s.y) < (o.h ?? o.r) + 6);
         if (a) { this.damage(a, 1, { x: s.x, y: s.y }); s.gone = true; }
-        else if (this.world === 'space' && s.y < T.DOOR_Y + 6 && s.y > T.DOOR_Y - 8) { const d = T.DOOR.findIndex((x, k) => this.door[k] && Math.abs(x - s.x) < 14); if (d >= 0) { this.knockDoor(d, s); s.gone = true; } }
+        else if (this.world === 'space' && s.y < this.tb.DOOR_Y + 6 && s.y > this.tb.DOOR_Y - 8) { const d = this.tb.DOOR.findIndex((x, k) => this.door[k] && Math.abs(x - s.x) < 14); if (d >= 0) { this.knockDoor(d, s); s.gone = true; } }
         if (s.y < 20) s.gone = true;
       }
       if (s.gone) this.emit('zap', { x: s.x, y: s.y });
@@ -996,7 +1071,7 @@ export class Game {
     else if (kind === 'bomb') {
       this.emit('boom', { x, y, size: 4, color: '#ffe23c', loud: true });
       for (const o of [...this.actors]) if (o.type !== 'gem') this.damage(o, 3, o);
-      if (this.world === 'space') { this.door = [false, false, false]; for (const [bank, list] of [['bankL', T.BANK_L], ['bankR', T.BANK_R]]) list.forEach((t, i) => { if (!this.p[bank][i]) this.after(8 + i * 6, () => this.bankHit(bank, i, t.x, t.y)); }); }
+      if (this.world === 'space') { this.door = [false, false, false]; for (const [bank, list] of [['bankL', this.tb.BANK_L], ['bankR', this.tb.BANK_R]]) list.forEach((t, i) => { if (!this.p[bank][i]) this.after(8 + i * 6, () => this.bankHit(bank, i, t.x, t.y)); }); }
     }
   }
 
@@ -1035,7 +1110,7 @@ export class Game {
       const past = b.y < T.ARC.y && b.x < 470 && Math.atan2(b.y - T.ARC.y, b.x - T.ARC.x) < T.GATE_CLEAR;
       if (past || (b.x - T.ARC.x) ** 2 + (b.y - T.ARC.y) ** 2 < 258 * 258) {
         b.inLane = false; b.fresh = true;
-        if (this.saverReady && !this.w) { this.saverReady = false; this.setSaver(this.opts.longSaver ? 40 : 18); }
+        if (this.saverReady && !this.w) { this.saverReady = false; this.setSaver(this.opts.longSaver ? 40 : Math.max(6, 18 - 2.5 * this.p.level)); }
       }
       return;
     }
@@ -1061,11 +1136,11 @@ export class Game {
       else if (Math.hypot(b.x - SENSE_R[0], b.y - SENSE_R[1]) < 30 && b.vx < -60 && b.vy < 0) { b.orbitAt = this.tick; this.shot('orbitR', b); }
     }
     for (let i = 0; i < 2; i++) {
-      const m = T.RAMP_MOUTHS[i];
+      const m = this.tb.RAMP_MOUTHS[i];
       if (Math.abs(b.x - m.x) < 25 && b.y < 460 && b.y > 430 && b.vy < 0) { b.rail = { i, s: 2, v: -b.vy, made: false }; this.emit('rampIn', { x: m.x, y: 455 }); return; }
     }
-    if (Math.abs(b.x - T.PORTAL.x) < 36 && b.y > 430 && b.y < 474) {
-      if (this.storm) { b.vy = 420; b.vx = this.rand(-90, 90); b.y = 476; this.add(250e3, b.x, b.y); } else this.enterPortal(b);
+    if (Math.abs(b.x - this.tb.PORTAL.x) < 36 && b.y > this.tb.PORTAL.y - 26 && b.y < this.tb.PORTAL.y + 18) {
+      if (this.storm) { b.vy = 420; b.vx = this.rand(-90, 90); b.y = this.tb.PORTAL.y + 20; this.add(250e3, b.x, b.y); } else this.enterPortal(b);
     }
   }
 
@@ -1112,7 +1187,7 @@ export class Game {
       if (b.auto && b.inLane && b.y > T.PLUNGER_Y - 14 && --b.auto === 0) { b.vy = -this.rand(1480, 1640); this.emit('launch', { power: 0.8, auto: true }); }
       // a ball that has stopped where no flipper can reach it gets a shove
       const slow = Math.hypot(b.vx, b.vy) < 25 && !b.inLane && !b.rail && !b.swirl;
-      const cradled = (this.L.on || this.R.on) && b.y > 780;
+      const cradled = b.grabbed || b.flat || this.flips.some((f) => f.on && Math.abs(b.y - f.py) < 96);
       b.still = slow && !cradled ? b.still + 1 : 0;
       if (b.still > 75) { b.still = 0; b.vx += this.rand(-260, 260); b.vy += this.rand(150, 320) * (this.power.antigrav ? 1.5 : -1); this.emit('shove', { x: b.x, y: b.y }); }
       if (!(b.x > -40 && b.x < 700 && b.y > -40 && b.y < 1200)) { b.x = T.CX; b.y = 600; b.vx = b.vy = 0; b.lost = (b.lost ?? 0) + 1; this.escaped = (this.escaped ?? 0) + 1; }
@@ -1124,6 +1199,7 @@ export class Game {
   }
 
   drained(b) {
+    if (!this.w && !this.tilted) for (const h of this.haps) if (h.drained?.(b)) return;
     if (this.w) { this.balls.splice(this.balls.indexOf(b), 1); this.emit('lost', { x: b.x }); return; }
     if ((this.storm || b.mini) && this.balls.length > 1) { // plenty more where that came from
       this.balls.splice(this.balls.indexOf(b), 1);
@@ -1170,6 +1246,7 @@ export class Game {
 
   endBall() {
     const p = this.p, t = p.tally;
+    this.haps = [];
     if (this.mission) { this.mission = null; }
     this.multi = null; this.wizard = null; this.mystery = null; this.storm = null;
     for (const k in this.power) this.power[k] = 0;
@@ -1223,6 +1300,7 @@ export class Game {
 
   get music() {
     if (this.over) return 'over';
+    for (const h of this.haps) { if (h.id === 'fight') return 'fight'; if (h.id === 'space' || h.ride) return 'deep'; }
     if (this.video) return 'video';
     if (this.w) return this.w.outro ? 'win' : this.w.name;
     if (this.wizard) return 'wizard';
@@ -1230,6 +1308,7 @@ export class Game {
     if (this.multi) return 'multi';
     if (this.phase === 'bonus') return 'bonus';
     if (this.mission) return 'mission';
+    const h = this.haps.find((o) => !o.def.light || o.id === 'dimension'); if (h) return ['muncher', 'pong', 'blocks', 'breakout'].includes(h.id) || h.id === 'dimension' ? 'chip' : 'chase';
     return this.waiting && !this.demo ? 'ready' : 'main';
   }
   /** 0 to 1: how well things are going, which fills out the music. */
@@ -1260,13 +1339,20 @@ export class Bot {
       if (near) out[(near.x > v.x && v.x > -0.9) || v.x > 0.9 ? 'left' : 'right'] = true;
       return out;
     }
-    if (g.gasp) { out.left = g.tick % 12 < 6; return out; }
+    if (g.gasp || g.haps.some((h) => h.held)) { out.left = g.tick % 12 < 6; return out; }
+    const h = g.haps.find((o) => o.full);
+    if (h?.id === 'fight') { if (this.hold[0] > 0) { this.hold[0]--; out[this.side] = true; } else if (this.rng() < 0.06) { this.hold[0] = 4; this.side = this.rng() < 0.55 ? 'left' : 'right'; } return out; }
+    if (h?.id === 'freeze') { if (Math.abs(h.aim.a) < 0.3 && h.aim.t > 40) out.right = true; return out; }
+    if (h?.ride) { const o = h.ride.things[0]; if (o) { const d = ((o.a - h.ride.a) % 6.283 + 9.425) % 6.283 - 3.1416; if (Math.abs(d) > 0.1) out[(d > 0) !== !!o.bad ? 'left' : 'right'] = true; } return out; }
+    if (h?.id === 'space') { for (const [f, k] of [[h.L, 'left'], [h.R, 'right']]) if (this.hold[f.side > 0 ? 0 : 1]-- > 0) out[k] = true; else if (h.b.vy > 0 && h.b.y > 1500 && (h.b.x - f.px) * f.side > 20 && (h.b.x - f.px) * f.side < 175) this.hold[f.side > 0 ? 0 : 1] = 12; return out; }
+    if (h?.id === 'breakout') { for (const [i, f] of [h.L, h.R].entries()) if (this.hold[i]-- > 0) out[i ? 'right' : 'left'] = true; else if (h.balls.some((b) => { const along = (b.x - f.px) * f.side; return b.vy > 0 && along > 25 && along < 165 && b.y + b.vy * 0.04 > f.py + along * 0.53 - 22 && b.y < f.py + 90; }) && this.rng() < this.skill) this.hold[i] = 9; return out; }
     for (const side of [0, 1]) {
+      if (this.hold[side] > 40) this.hold[side] = 0;
       if (this.hold[side] > 0) { this.hold[side]--; out[side ? 'right' : 'left'] = true; continue; }
       if (this.hold[side] < 0) { this.hold[side]++; continue; }
       const f = side ? g.R : g.L;
       for (const b of g.balls) {
-        if (b.inLane || b.held || b.rail || b.y < 800 || b.vy < -100) continue;
+        if (b.inLane || b.held || b.rail || b.y < f.py - 76 || b.vy < -100) continue;
         const along = (b.x - f.px) * f.side + b.vx * f.side * 0.04;
         const line = f.py + Math.max(0, along) * 0.53 - 20;
         if (along > 28 && along < 100 && b.y + b.vy * 0.045 > line && this.rng() < this.skill) { this.hold[side] = 10 + Math.floor(this.rng() * 8); break; }

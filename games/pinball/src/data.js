@@ -64,6 +64,42 @@ export const POWERS = {
   multi: { name: 'EXTRA METEOR', secs: 0, c: '#5cff9a', i: '+1' }, saver: { name: 'FORCE FIELD', secs: 15, c: '#5cc8ff', i: 'S' },
 };
 
+// What the Director can make happen (happen.js). tier: 1 from the start, 2 and 3 later on, 0 only
+// by way of another one. light: can run alongside other things.
+export const HAPPENINGS = {
+  coins: { name: 'COIN RAIN', hint: 'CATCH THEM', tier: 1, light: true, c: '#ffd23c' },
+  lightning: { name: 'LIGHTNING BALL', hint: 'IT ZAPS BY ITSELF', tier: 1, light: true, c: '#8ad8ff' },
+  blaze: { name: 'TRAIL OF FIRE', hint: 'CROSS YOUR OWN FIRE', tier: 1, light: true, c: '#ff7a1c' },
+  cats: { name: 'CAT TV', hint: 'MIND THE PAW', tier: 1, light: true, c: '#ffb0d8' },
+  plasma: { name: 'PLASMA LASER', hint: 'THE BALL IS A BEAM', tier: 2, light: true, c: '#5cffe0' },
+  train: { name: 'TRAIN ROBBERY', hint: 'SMASH THE CARS', tier: 1, c: '#ffb03c' },
+  pong: { name: 'PONG', hint: 'HOLD A FLIPPER TO SLIDE', tier: 1, c: '#ffffff' },
+  muncher: { name: 'MUNCHER', hint: 'FLIP TO TURN HIM', tier: 2, c: '#ffe23c' },
+  blocks: { name: 'BLOCK DROP', hint: 'FLIP TO SLIDE THEM', tier: 2, c: '#5ce1ff' },
+  flood: { name: 'FLOOD', hint: 'FLIP TO MAKE WAVES', tier: 2, c: '#3c9aff' },
+  giant: { name: 'GIANT', hint: 'WATCH FOR THE SHADOW', tier: 2, c: '#ff9a7a' },
+  rival: { name: 'RIVAL BALL', hint: 'RACE FOR THE STARS', tier: 2, c: '#ff3c5a' },
+  freeze: { name: 'TIME FREEZE', hint: 'FLIP TO FIRE', tier: 2, c: '#a8f0ff' },
+  kraken: { name: 'KRAKEN', hint: 'HIT THE TENTACLES', tier: 3, c: '#c83cff' },
+  tunnel: { name: 'TUNNEL', hint: 'TO ANOTHER DIMENSION', tier: 3, c: '#5cff9a' },
+  grenade: { name: 'LIVE GRENADE', hint: 'THREE BANGS', tier: 3, c: '#9ac83c' },
+  breakout: { name: 'BREAKOUT', hint: 'SMASH THE WALL', tier: 2, c: '#ffb03c' },
+  fight: { name: 'SIDE QUEST', hint: 'L PUNCH  R KICK', tier: 3, c: '#ff4d4d' },
+  space: { name: 'DEEP SPACE', hint: 'HIT ALL 8 PLANETS', tier: 0, c: '#5ce1ff' },
+  dimension: { name: 'NEW DIMENSION', hint: '2X SCORES', tier: 0, light: true, c: '#5cff9a' },
+};
+export const FOES = [
+  { name: 'ROBO REX', c: '#8a9ab8', c2: '#ff4d4d', look: 'robot' }, { name: 'MADAME MEOW', c: '#ff9a3c', c2: '#ffffff', look: 'cat' },
+  { name: 'COUNT TILT', c: '#7a3cc8', c2: '#ff3c5a', look: 'count' }, { name: 'KING BUMPER', c: '#ffd23c', c2: '#ff3c8a', look: 'king' },
+];
+// sizes and distances are nothing like the real ones, or there would be nothing to hit
+export const PLANETS = [
+  { name: 'MERCURY', r: 20, rx: 140, ry: 140, v: 0.62, c: '#b8a898', c2: '#6a5c50', k: 0 }, { name: 'VENUS', r: 27, rx: 195, ry: 200, v: -0.46, c: '#ffd890', c2: '#c8803c', k: 1 },
+  { name: 'EARTH', r: 30, rx: 255, ry: 270, v: 0.38, c: '#3c8aff', c2: '#3cb85a', k: 2 }, { name: 'MARS', r: 24, rx: 312, ry: 340, v: -0.33, c: '#ff6a3c', c2: '#8a2c1c', k: 0 },
+  { name: 'JUPITER', r: 54, rx: 370, ry: 420, v: 0.2, c: '#f0c8a0', c2: '#a8603c', k: 1 }, { name: 'SATURN', r: 44, rx: 410, ry: 500, v: -0.17, c: '#f0dc9a', c2: '#b89850', k: 1, ring: true },
+  { name: 'URANUS', r: 34, rx: 425, ry: 560, v: 0.15, c: '#9af0f0', c2: '#5cb8d0', k: 1 }, { name: 'NEPTUNE', r: 33, rx: 440, ry: 610, v: -0.13, c: '#4a6aff', c2: '#2c3cb8', k: 1 },
+];
+
 export const TROPHIES = [
   { id: 'skill', name: 'Sharp Shooter', how: 'Hit a skill shot' },
   { id: 'multi', name: 'Big Bang', how: 'Start multiball' },
@@ -88,6 +124,21 @@ export const TROPHIES = [
   { id: 'm500', name: 'Half a Billion', how: 'Score 500,000,000' },
   { id: 'billion', name: 'Billionaire', how: 'Score 1,000,000,000' },
   { id: 'buddies', name: 'Best Buddies', how: 'Score 50,000,000 as Flipper Buddies' },
+  { id: 'space', name: 'Escape Velocity', how: 'Get blown off the edge of the table' },
+  { id: 'tour', name: 'Grand Tour', how: 'Hit all 8 planets in Deep Space' },
+  { id: 'tunnel', name: 'Dimension Hopper', how: 'Ride a tunnel to another dimension' },
+  { id: 'fight', name: 'Black Belt', how: 'Win a side quest fight' },
+  { id: 'kraken', name: 'Sushi Chef', how: 'Defeat the Kraken' },
+  { id: 'muncher', name: 'Full Up', how: 'Eat every dot in Muncher' },
+  { id: 'pong', name: 'Since 1972', how: 'Win at Pong while playing pinball' },
+  { id: 'blocks', name: 'Lining Up', how: 'Clear 3 lines in Block Drop' },
+  { id: 'breakout', name: 'Since 1976', how: 'Break through the wall in Breakout' },
+  { id: 'wall', name: 'Wall? What Wall?', how: 'Clear the whole Breakout wall' },
+  { id: 'train', name: 'Train Robber', how: 'Smash the whole train' },
+  { id: 'giant', name: 'Toe Tickler', how: "Tickle the Giant's toes 5 times" },
+  { id: 'rival', name: 'Top Ball', how: 'Beat your rival to the stars' },
+  { id: 'builder', name: 'World Tour', how: 'Play all five tables in one game' },
+  { id: 'duck', name: 'Quackers', how: 'Hit the duck 5 times in one flood', secret: true },
   { id: 'gasp', name: 'Not Today!', how: 'Pull off a last-gasp save', secret: true },
   { id: 'spin', name: 'Whirlwind', how: 'Spin the spinner 100 times in a game', secret: true },
   { id: 'santa', name: 'Ho Ho Ho', how: "Hit Santa's sleigh in December", secret: true },

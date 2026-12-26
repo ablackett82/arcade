@@ -1,6 +1,7 @@
 // Draws the table every frame: lamps, balls, everything alive, and the fireworks.
 import * as T from '../table.js';
 import { BLOCKS, POWERS, WORLDS, MISSIONS, BALLS, short } from '../data.js';
+import { Happenings, ACTORS } from './happen.js';
 import { paint, arrow, APRON_Y, MISSION_LAMPS, WORLD_LAMPS, BONUS_LAMPS, KICK_LAMPS } from './table.js';
 import { drawCreature } from './creatures.js';
 import { HOLE_REACH } from '../game.js';
@@ -58,6 +59,7 @@ export class View {
     this.bits = []; this.rings = []; this.puffs = []; this.pops = [];
     this.t = 0; this.shake = 0; this.flash = null; this.kick = [0, 0, 0, 0, 0]; this.slingHit = [0, 0]; this.doorY = [0, 0, 0];
     this.trails = new Map(); this.dim = 0; this.calm = false; this.light = 1; this.lastFlash = -9;
+    this.uses = 0; this.hap = new Happenings(this);
     this.skin = BALLS[0]; this.plunge = 0; this.confetti = 0;
   }
 
@@ -67,7 +69,14 @@ export class View {
     this.k = k; this.layers = {}; this.sprites = {};
     this.el.width = Math.round(T.W * k); this.el.height = Math.round(T.H * k);
   }
-  layer(world) { return this.layers[world] ??= paint(world, this.k); }
+  /** The painted parts of a world. Only a few are kept: an iPad has little memory for pictures. */
+  layer(world) {
+    const L = this.layers[world] ??= paint(world, this.k);
+    L.used = ++this.uses;
+    const all = Object.entries(this.layers);
+    if (all.length > 4) { const [old, o] = all.sort((a, b) => a[1].used - b[1].used)[0]; for (const cv of [o.floor, o.top, o.apron]) if (cv) cv.width = cv.height = 0; delete this.layers[old]; }
+    return L;
+  }
   sprite(key, make) { return this.sprites[key] ??= make(); }
 
   // ---- fireworks ----
@@ -96,6 +105,7 @@ export class View {
   }
 
   consume(events, g) {
+    this.hap.consume(events, g);
     for (const e of events) {
       const { x, y } = e;
       switch (e.t) {
@@ -106,7 +116,7 @@ export class View {
         case 'thwack': if (e.speed > 900) this.spark(x, y, '#fff', 5, 220, 0.25); break;
         case 'target': case 'door': this.spark(x, y, ['#fff', '#c86aff', '#5cff9a'], 12, 260, 0.45); this.ring(x, y, 40, '#fff', 0.25, 4); this.quake(2); break;
         case 'bank': this.blink('#5cff9a', 0.18); break;
-        case 'doorOpen': for (const d of T.DOOR) this.spark(d, T.DOOR_Y, '#c86aff', 8, 200, 0.5); this.ring(300, 456, 90, '#c86aff', 0.6, 6); break;
+        case 'doorOpen': for (const d of g.tb.DOOR) this.spark(d, g.tb.DOOR_Y, '#c86aff', 8, 200, 0.5); this.ring(g.tb.PORTAL.x, g.tb.PORTAL.y, 90, '#c86aff', 0.6, 6); break;
         case 'portal': this.ring(x, y, 120, '#c86aff', 0.5, 8); this.puff(x, y, 80, '#c86aff', 0.5); this.spark(x, y, ['#c86aff', '#fff', '#5ce1ff'], 26, 300, 0.7); this.quake(3); break;
         case 'eject': this.ring(x, y, 60, '#5ce1ff', 0.35, 5); this.spark(x, y, ['#5ce1ff', '#fff'], 14, 300, 0.4); this.quake(3); break;
         case 'shot': this.spark(x, y, ['#ffe23c', '#fff'], 14, 280, 0.5); break;
@@ -144,7 +154,9 @@ export class View {
     const c = this.ctx, k = this.k, S = Math.min(1, dt * 60);
     if (!k) return;
     this.t += dt; this.view = o.view ?? null;
-    const world = g.world, L = this.layer(world), t = this.t;
+    const key = g.world === 'space' ? g.tb.id : g.world, world = g.world, L = this.layer(key), t = this.t;
+    if (this.hap.whole(c, g, dt)) return; // somewhere else entirely
+    c.setTransform(1, 0, 0, 1, 0, 0);
     this.shake *= Math.pow(0.001, dt); if (this.shake < 0.15) this.shake = 0;
     this.push = (this.push ?? 0) * Math.pow(0.0005, dt);
     const sx = (Math.random() - 0.5) * this.shake + this.push, sy = (Math.random() - 0.5) * this.shake;
@@ -157,22 +169,26 @@ export class View {
     this.dim += (want - this.dim) * 0.08 * S;
     if (g.power.antigrav) { c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 5; i++) { const y = 1000 - ((t * 160 + i * 230) % 1150); shine(c, '#5c4cff', 300, y, 380, 0.22); } c.globalCompositeOperation = 'source-over'; }
 
+    this.hap.under(c, g, t);
     if (world === 'space') this.lamps(c, g, t);
     if (g.saver > 0 && !g.w) { c.globalCompositeOperation = 'lighter'; shine(c, '#5cc8ff', 300, 962, 120, 0.5 + 0.35 * Math.sin(t * 9)); c.globalCompositeOperation = 'source-over'; }
     this.actors(c, g, t, false);
     this.fixtures(c, g, t, S);
+    this.hap.floor(c, g, t);
     // balls on the floor, then what is above them
-    for (const b of g.balls) if (!b.rail && !b.hidden) this.ball(c, g, b, t);
-    this.flipper(c, g.L, g, 0); this.flipper(c, g.R, g, 1);
+    for (const b of g.balls) if (!b.rail && !b.hidden && !this.hap.ball(c, g, b, t)) this.ball(c, g, b, t);
+    for (const f of g.flips) this.flipper(c, f, g, f.side > 0 ? 0 : 1);
     this.actors(c, g, t, true);
     this.beams(c, g);
     if (L.top) c.drawImage(L.top, 0, 0, T.W, T.H);
     for (const b of g.balls) if (b.rail) this.ball(c, g, b, t);
     c.drawImage(L.apron, 0, APRON_Y, T.W, T.H - APRON_Y);
     if (g.balls.length === 0 || this.trails.size > g.balls.length + 20) for (const id of this.trails.keys()) if (!g.balls.some((b) => b.id === id)) this.trails.delete(id);
+    this.hap.over(c, g, t, dt);
     if (this.dim > 0.01) { c.fillStyle = `rgba(4,0,16,${this.dim})`; c.fillRect(-20, -20, T.W + 40, T.H + 40); }
     this.effects(c, dt, S);
     if (o.snow) this.snow(c, t);
+    this.hap.after(c, g, t, dt);
     if (g.gasp) this.gasp(c, g, t);
     if (g.video) this.meteor(c, g.video, t);
     if (this.swap > 0) { this.swap -= dt * 1.5; c.fillStyle = `rgba(255,255,255,${Math.max(0, this.swap) * (this.calm ? 0.4 : 0.95)})`; c.fillRect(-20, -20, T.W + 40, T.H + 40); }
@@ -184,8 +200,8 @@ export class View {
     c.globalCompositeOperation = 'lighter';
     // light shows: a chase when idle or celebrating
     const party = demo || g.wizard || g.storm || g.multi;
-    for (const name in T.SHOTS) {
-      const s = T.SHOTS[name], col = lit[name] ?? (party && Math.floor(t * 6 + s.x / 90) % 5 === 0 ? rainbow(t * 0.2 + s.x / 600) : null);
+    for (const name in g.tb.SHOTS) {
+      const s = g.tb.SHOTS[name], col = lit[name] ?? (party && Math.floor(t * 6 + s.x / 90) % 5 === 0 ? rainbow(t * 0.2 + s.x / 600) : null);
       if (!col || (lit[name] && !blink)) continue;
       shine(c, col, s.x, s.y + 24, 46, 0.9); c.fillStyle = fade(col[0] === '#' ? col : '#ffffff', 0.95); arrow(c, s.x, s.y + 24); c.fill();
       for (let i = 0; i < 3; i++) { const q = (t * 1.6 + i / 3) % 1; shine(c, col, s.x, s.y + 20 + (1 - q) * 70, 14, q * 0.55); }
@@ -199,8 +215,9 @@ export class View {
       const target = g.skill && g.skill.lane === i && g.balls.some((b) => b.inLane || b.fresh);
       lamp(n.x, n.y, 17, target ? '#5cff9a' : '#ffd23c', p.nova[i] || (target && blink), 'NOVA'[i], 17);
     });
-    MISSIONS.forEach((m, i) => { const at = MISSION_LAMPS[i], cur = g.mission?.id === m.id; lamp(at.x, at.y, 14, m.color, cur ? blink : p.played > i || (demo && Math.floor(t * 5) % 5 === i), String(i + 1), 13); });
-    for (const w in WORLD_LAMPS) {
+    const screen = g.haps.some((h) => ['cats', 'muncher', 'pong', 'blocks', 'kraken'].includes(h.id)); // something is covering the middle lamps
+    if (!screen) MISSIONS.forEach((m, i) => { const at = MISSION_LAMPS[i], cur = g.mission?.id === m.id; lamp(at.x, at.y, 14, m.color, cur ? blink : p.played > i || (demo && Math.floor(t * 5) % 5 === i), String(i + 1), 13); });
+    if (!screen) for (const w in WORLD_LAMPS) {
       const at = WORLD_LAMPS[w], need = g.need(w), n = p.lit[w] ? need : p.count[w];
       if (p.lit[w] && blink) shine(c, WORLDS[w].color, at.x, at.y, 58, 0.9);
       c.globalCompositeOperation = 'source-over';
@@ -208,7 +225,7 @@ export class View {
       this.worldIcon(c, w, at.x, at.y, t, p.lit[w] || p.visits[w] > 0);
       c.globalCompositeOperation = 'lighter';
     }
-    for (const l of BONUS_LAMPS) lamp(l.x, l.y, 11, '#ff8a3c', p.bonusX >= l.n, `${l.n}X`, 9);
+    for (const l of BONUS_LAMPS) lamp(l.x, l.y + g.tb.dy, 11, '#ff8a3c', p.bonusX >= l.n, `${l.n}X`, 9);
     KICK_LAMPS.forEach((l, i) => lamp(l.x, l.y, 13, '#5cff9a', p.kick[i], '\u2191', 15));
     c.globalCompositeOperation = 'source-over'; c.textBaseline = 'alphabetic';
   }
@@ -224,8 +241,10 @@ export class View {
   fixtures(c, g, t, S) {
     for (let i = 0; i < 5; i++) this.kick[i] *= Math.pow(0.86, S);
     if (g.world === 'space') {
-      T.BUMPERS.forEach((b, i) => {
-        const col = ['#ff3c8a', '#3ce6ff', '#ffe23c'][i], q = this.kick[i], r = b.r * (1 + q * 0.16);
+      const tb = g.tb;
+      if (tb.carousel) { c.strokeStyle = '#c8a050'; c.lineWidth = 7; c.beginPath(); for (const b of g.bumpers) { c.moveTo(tb.carousel.x, tb.carousel.y); c.lineTo(b.x, b.y); } c.stroke(); c.fillStyle = '#ffe8a8'; c.beginPath(); c.arc(tb.carousel.x, tb.carousel.y, 11, 0, TAU); c.fill(); }
+      g.bumpers.forEach((b, i) => {
+        const col = ['#ff3c8a', '#3ce6ff', '#ffe23c', '#7dff5c', '#c86aff'][i], q = this.kick[i], r = b.r * (1 + q * 0.16);
         c.globalCompositeOperation = 'lighter'; shine(c, col, b.x, b.y, 58 + q * 50, 0.35 + q * 0.65); c.globalCompositeOperation = 'source-over';
         c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.ellipse(b.x + 5, b.y + 9, r + 2, r + 1, 0, 0, TAU); c.fill();
         c.drawImage(this.sprite(`bump${i}`, () => this.bumperSprite(col)), b.x - r - 3, b.y - r - 3, r * 2 + 6, r * 2 + 6);
@@ -235,15 +254,16 @@ export class View {
       c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(s.x - 19, s.y + 6, 42, 5);
       c.fillStyle = h > 0 ? '#ffe23c' : '#ff5cc8'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.rect(s.x - 20, s.y - Math.abs(h), 40, Math.max(2, Math.abs(h) * 2)); c.fill(); c.stroke();
       if (Math.abs(h) > 8) { c.fillStyle = '#2c0b52'; star(c, s.x, s.y, 9 * Math.abs(h) / 15); c.fill(); }
-      T.DOOR.forEach((x, i) => {
+      const DY = tb.DOOR_Y;
+      tb.DOOR.forEach((x, i) => {
         this.doorY[i] += ((g.door[i] ? 1 : 0) - this.doorY[i]) * 0.3 * S;
         const u = this.doorY[i]; if (u < 0.04) return;
-        c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(x - 11, T.DOOR_Y + 1, 26, 9 * u);
-        const lg = c.createLinearGradient(0, T.DOOR_Y - 13 * u, 0, T.DOOR_Y + 5); lg.addColorStop(0, '#f0d0ff'); lg.addColorStop(0.4, '#b45cff'); lg.addColorStop(1, '#4a1c8a');
-        c.fillStyle = lg; c.fillRect(x - 12.5, T.DOOR_Y + 5 - 18 * u, 25, 18 * u); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.strokeRect(x - 12.5, T.DOOR_Y + 5 - 18 * u, 25, 18 * u);
+        c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(x - 11, DY + 1, 26, 9 * u);
+        const lg = c.createLinearGradient(0, DY - 13 * u, 0, DY + 5); lg.addColorStop(0, '#f0d0ff'); lg.addColorStop(0.4, '#b45cff'); lg.addColorStop(1, '#4a1c8a');
+        c.fillStyle = lg; c.fillRect(x - 12.5, DY + 5 - 18 * u, 25, 18 * u); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.strokeRect(x - 12.5, DY + 5 - 18 * u, 25, 18 * u);
       });
-      if (!g.door.some(Boolean)) this.portal(c, 300, 460, 30, t);
-      for (const [bank, list, col, dir] of [['bankL', T.BANK_L, '#ffb03c', 1], ['bankR', T.BANK_R, '#5cff9a', -1]]) list.forEach((b, i) => {
+      if (!g.door.some(Boolean)) this.portal(c, tb.PORTAL.x, tb.PORTAL.y + 4, 30, t);
+      for (const [bank, list, col, dir] of [['bankL', tb.BANK_L, '#ffb03c', 1], ['bankR', tb.BANK_R, '#5cff9a', -1]]) list.forEach((b, i) => {
         const on = g.p[bank][i];
         if (on) { c.globalCompositeOperation = 'lighter'; shine(c, col, b.x + dir * 6, b.y, 40, 0.8); c.globalCompositeOperation = 'source-over'; }
         c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(b.x - 3, b.y - 14, 12, 36);
@@ -261,13 +281,13 @@ export class View {
     for (const i of [0, 1]) {
       this.slingHit[i] *= Math.pow(0.82, S);
       const q = this.slingHit[i]; if (q < 0.05) continue;
-      const s = T.SLINGS[i], d = i ? -1 : 1;
+      const s = (g.world === 'space' ? g.tb : T).SLINGS[i], d = i ? -1 : 1;
       c.globalCompositeOperation = 'lighter'; shine(c, '#ffffff', (s.a[0] + s.c[0]) / 2, (s.a[1] + s.c[1]) / 2, 80, q); c.globalCompositeOperation = 'source-over';
       c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.moveTo(...s.a); c.quadraticCurveTo((s.a[0] + s.c[0]) / 2 + d * 22 * q, (s.a[1] + s.c[1]) / 2 - 12 * q, ...s.c); c.stroke();
     }
-    if (g.opts.post) { c.globalCompositeOperation = 'lighter'; shine(c, '#5cff9a', 300, 940, 32, 0.8); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#5cff9a'; c.beginPath(); c.arc(300, 940, 9, 0, TAU); c.fill(); }
+    if (g.opts.post) { const y = 940 + (g.world === 'space' ? g.tb.dy : 0); c.globalCompositeOperation = 'lighter'; shine(c, '#5cff9a', 300, y, 32, 0.8); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#5cff9a'; c.beginPath(); c.arc(300, y, 9, 0, TAU); c.fill(); }
     // gate
-    c.strokeStyle = fade(this.layers[g.world].gate, 0.8); c.lineWidth = 3; c.setLineDash([7, 6]); c.lineDashOffset = -t * 40; c.beginPath(); for (const [x, y] of T.GATE) c.lineTo(x, y); c.stroke(); c.setLineDash([]);
+    c.strokeStyle = fade(this.layers[g.world === 'space' ? g.tb.id : g.world].gate, 0.8); c.lineWidth = 3; c.setLineDash([7, 6]); c.lineDashOffset = -t * 40; c.beginPath(); for (const [x, y] of T.GATE) c.lineTo(x, y); c.stroke(); c.setLineDash([]);
     // plunger
     const pull = this.plunge * 44, y0 = T.PLUNGER_Y + 13 + pull;
     c.strokeStyle = '#c8d0e8'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 9; i++) c.lineTo(614 + (i % 2 ? 9 : -9), y0 + 8 + i * (996 - y0 - 8) / 9); c.stroke();
@@ -329,7 +349,7 @@ export class View {
 
   actors(c, g, t, high) {
     for (const a of g.actors) {
-      const isHigh = !['block', 'hole', 'gem'].includes(a.type);
+      const isHigh = !['block', 'hole', 'gem', 'arm', 'duck'].includes(a.type);
       if (isHigh !== high || a.gone) continue;
       const age = (g.tick - (a.born ?? 0)) / 60; if (age < 0) continue;
       const hurt = a.hurt !== undefined && g.tick - a.hurt < 8;
@@ -501,3 +521,4 @@ export class View {
     c.restore();
   }
 }
+Object.assign(View.prototype, ACTORS);

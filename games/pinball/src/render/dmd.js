@@ -87,6 +87,8 @@ export class Dmd {
       if (w.name === 'blocks') foot = () => { let x = 6; for (const k of ['coal', 'iron', 'gold', 'ruby', 'gem']) { c.fillStyle = k === 'coal' ? '#8a8a9a' : BLOCKS[k].c; c.fillRect(x, 31, 6, 6); c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillRect(x, 31, 2, 2); this.text(w.found[k] ?? 0, x + 9, 31, '#fff'); x += 31; } };
       if (w.name === 'safari') foot = () => { this.text(`CAUGHT ${w.caught.length}`, 3, 31, '#fff'); w.caught.slice(-5).forEach((k, i) => { c.save(); c.translate(80 + i * 17, 33); drawCreature(c, CREATURES.find((s2) => s2.id === k.id), 5.5, 0, k); c.restore(); }); };
       if (w.name === 'boss') foot = () => { this.text(g.shields ? 'SHIELD' : 'HULL', 3, 30, '#fff'); c.fillStyle = '#3c1420'; c.fillRect(44, 31, 112, 6); c.fillStyle = g.shields ? '#5ce1ff' : '#ff3c4a'; c.fillRect(44, 31, 112 * Math.max(0, g.boss.hp / g.boss.max), 6); };
+    } else if (this.hap(g)) {
+      const h = this.hap(g), secsLeft = secs(h.left); top(h.name ?? h.def.name, h.id === 'freeze' || h.id === 'tunnel' || h.id === 'grenade' ? '' : secsLeft, h.def.c, '#fff'); foot = () => this.mid(h.foot ?? h.def.hint, 31, Math.floor(this.t * 3) % 2 ? '#fff' : h.def.c);
     } else if (g.mission) {
       const m = g.mission; top(m.name, secs(m.time), m.color, m.time < 600 && Math.floor(this.t * 4) % 2 ? '#ff3c4a' : '#fff');
       foot = () => { this.mid(m.goal === 100 ? `POWER ${Math.min(100, m.done)}` : `${m.hint}  ${m.done}/${m.goal}`, 27, '#fff'); this.bar(m.done / m.goal, m.color); };
@@ -105,6 +107,9 @@ export class Dmd {
     // power-ups running, as little bars round the edge
     let y = 11; for (const kind in g.power) if (g.power[kind] > 0) { c.fillStyle = POWERS[kind].c; const h = Math.ceil(16 * g.power[kind] / (POWERS[kind].secs * 60)); c.fillRect(0, y + 16 - h, 2, h); c.fillRect(DW - 2, y + 16 - h, 2, h); break; }
   }
+
+  /** The happening to show: a big one, or a light one if nothing else is going on. */
+  hap(g) { return g.haps.find((h) => !h.def.light) ?? (g.mission || g.multi || g.wizard || g.storm || g.video ? null : g.haps[0]); }
 
   bonus(b) {
     if (b.shown < 0) { this.mid('END OF BALL', 8, '#ffb03c', 2); this.mid('BONUS', 27, '#fff'); return; }
