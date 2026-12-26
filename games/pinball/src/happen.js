@@ -630,7 +630,8 @@ class Fight extends Hap {
 
 /** The Breakout game's own wall, points and speed-ups (src/breakout is a copy of that game), with no bat. */
 class Wall extends BK.Breakout {
-  constructor(seed) { super({ players: 1, seed }); this.autoServe = 0; }
+  /** One row of each colour, with gaps between for the ball to rattle about in: a quick game. */
+  constructor(seed) { super({ players: 1, seed }); this.autoServe = 0; this.bricks.forEach((_, i, all) => { if (Math.floor(i / BK.COLS) % 2 === 0) all[i] = 0; }); }
   get paddleWidth() { return 0; }
 }
 /** Breakout's picture is 240 x 320; the ball and flippers move in pixels K times that size. */
@@ -641,16 +642,16 @@ const BK_WALLS = [
 ];
 class Bricks extends Hap {
   constructor(g, ball) {
-    super(g, 50); this.full = true; this.home = ball ?? null; g.power.topsy = 0;
-    this.wall = new Wall(Math.floor(g.rng() * 1e9)); this.last = this.wall.bricks.slice();
+    super(g, 20); this.full = true; this.home = ball ?? null; g.power.topsy = 0;
+    this.wall = new Wall(Math.floor(g.rng() * 1e9)); this.last = this.wall.bricks.slice(); this.total = this.last.filter(Boolean).length;
     this.L = new Flipper(64 * K, 278 * K, 55 * K, 1, BK_FLIP); this.R = new Flipper(176 * K, 278 * K, 55 * K, -1, BK_FLIP);
-    this.balls = []; this.lives = 3; this.wait = 70; this.broken = 0; this.through = false;
+    this.balls = []; this.lives = 2; this.wait = 40; this.broken = 0; this.through = false;
   }
   /** As in Breakout, a ball is served downwards from below the wall. */
   serve() {
     const w = this.wall; w.mode = 'serve'; w.serve();
     const { x, y, dx } = w.ball;
-    this.balls.push({ x: (x + 2) * K, y: (y + 2) * K, vx: dx * 130, vy: 160, r: 2 * K, ignore: new Set() });
+    this.balls.push({ x: (x + 2) * K, y: (y + 2) * K, vx: dx * 170, vy: 330, r: 2 * K, ignore: new Set() });
   }
   step({ left, right, tapL, tapR }) {
     const { g, wall } = this;
@@ -658,11 +659,11 @@ class Bricks extends Hap {
     this.L.on = left; this.R.on = right; wall.frameNo++;
     if (this.wait) { this.t--; if (--this.wait === 0) this.serve(); }
     // the ball gets quicker as it does in Breakout: after 4 hits, after 12, and at the orange and red rows
-    const top = 1080 + 90 * wall.speedLevel;
+    const top = 1250 + 90 * wall.speedLevel;
     for (let i = 0; i < SUB && !this.done; i++) {
       this.L.update(DT); this.R.update(DT);
       for (const b of this.balls) {
-        b.vy += 620 * DT;
+        b.vy += 900 * DT;
         const v = Math.hypot(b.vx, b.vy); if (v > top) { b.vx *= top / v; b.vy *= top / v; }
         b.x += b.vx * DT; b.y += b.vy * DT;
         for (const s of BK_WALLS) { const h = touching(b, s); if (h && bounce(b, h.nx, h.ny, h.pen, s.side ? 0.95 : 0.4) > 120) g.emit('bkWall'); }
@@ -693,13 +694,13 @@ class Bricks extends Hap {
     if (!wall.events.includes('brick')) return;
     const i = wall.bricks.findIndex((on, j) => !on && last[j]); last[i] = 0;
     const row = Math.floor(i / BK.COLS), col = i % BK.COLS;
-    this.broken++; this.pay(BK.ROW_POINTS[row] * 60e3 * g.levelBonus);
+    this.broken++; this.pay(BK.ROW_POINTS[row] * 120e3 * g.levelBonus);
     g.emit('bkBrick', { x: (BK.FIELD_L + (col + 0.5) * BK.BRICK_W) * K, y: (BK.BRICK_TOP + (row + 0.5) * BK.BRICK_H) * K, row });
-    if (this.broken === BK.COLS * BK.ROWS) this.win(40e6, 'WALL CLEARED', 'wall');
-    else if (this.broken % 20 === 0) { this.split(b); g.msg('EXTRA BALL', '', { ticks: 50 }); }
+    if (this.broken === this.total) this.win(40e6, 'WALL CLEARED', 'wall');
+    else if (this.broken % 8 === 0) { this.split(b); g.msg('EXTRA BALL', '', { ticks: 50 }); }
   }
   end() { const { g } = this; g.comeHome(this.home); if (!this.won) g.msg(`${this.broken} BRICKS`, `TOTAL ${short(g.p.score - this.score0)}`, { ticks: 120 }); }
-  get foot() { return `${this.broken} BRICKS   BALL ${Math.min(3, 4 - this.lives)}`; }
+  get foot() { return `${this.broken} BRICKS   BALL ${Math.min(2, 3 - this.lives)}`; }
 }
 
 const KINDS = { coins: Coins, lightning: Lightning, blaze: Blaze, plasma: Plasma, cats: Cats, muncher: Muncher, pong: Pong, blocks: Blocks, train: Train, kraken: Kraken, flood: Flood, giant: Giant, rival: Rival, freeze: Freeze, grenade: Grenade, space: Space, tunnel: Tunnel, dimension: Dimension, fight: Fight, breakout: Bricks };

@@ -527,7 +527,7 @@ export class Game {
   hold(b, ticks, then) { b.held = ticks; b.hidden = true; b.vx = b.vy = 0; b.x = this.tb.PORTAL.x; b.y = this.tb.PORTAL.y; b.then = then; }
 
   eject(b) {
-    b.held = 0; b.hidden = false; b.inLane = false;
+    b.held = 0; b.hidden = false; b.inLane = false; b.sureUntil = this.tick + 90;
     b.x = b.px = this.tb.PORTAL.x; b.y = b.py = this.tb.PORTAL.y + 22;
     b.vx = (this.rng() < 0.5 ? -1 : 1) * this.rand(105, 135); b.vy = 250;
     this.doorShut = 40; this.door = [false, false, false];
@@ -916,11 +916,13 @@ export class Game {
 
   // ---- things on the table ----
   meet(b, a) {
-    if (a.born > this.tick) return;
+    if (a.born > this.tick || b.inLane) return;
     const h = a.box ? touchingBox(b, a.x, a.y, a.w, a.h) : this.touchRound(b, a);
     if (!h) return;
     const { nx, ny, pen } = h;
     if (a.type === 'gem') { this.takeGem(a); return; }
+    if (a.hap && this.tick < (b.sureUntil ?? 0) && a.type !== 'train') return; // nothing gets in the way of a ball just back in play
+    if (a.type === 'train' && (b.vy < -150 || this.tick < (b.sureUntil ?? 0))) { a.hap.hit(a, b, 500); return; } // from below it ploughs through, not back down the drain
     if (a.hap) { const v = bounce(b, nx, ny, pen, a.e, 0, 0, 0); if (v > 35 || a.type === 'arm') a.hap.hit(a, b, v); return; }
     if (this.power.fire && a.type !== 'boss' && a.type !== 'creature' && a.kind !== 'core') { this.damage(a, 9, b); return; }
     const speed = bounce(b, nx, ny, pen, a.e, 0, 0, 0);
@@ -1109,7 +1111,7 @@ export class Game {
       // out once it is past the gate, or has dropped through it on a gentle launch
       const past = b.y < T.ARC.y && b.x < 470 && Math.atan2(b.y - T.ARC.y, b.x - T.ARC.x) < T.GATE_CLEAR;
       if (past || (b.x - T.ARC.x) ** 2 + (b.y - T.ARC.y) ** 2 < 258 * 258) {
-        b.inLane = false; b.fresh = true;
+        b.inLane = false; b.fresh = true; b.sureUntil = this.tick + 90;
         if (this.saverReady && !this.w) { this.saverReady = false; this.setSaver(this.opts.longSaver ? 40 : Math.max(6, 18 - 2.5 * this.p.level)); }
       }
       return;

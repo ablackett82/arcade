@@ -131,7 +131,7 @@ export class Happenings {
       for (const b of h.balls) m.rect(Math.round(b.x / K - 2), Math.round(b.y / K - 2), 4, 4);
       for (const f of [h.L, h.R]) for (let i = 0; i <= 55; i++) { const r = (f.r0 + (f.r1 - f.r0) * i / 55) / K; m.rect((f.px + Math.cos(f.a) * i * K) / K - r, (f.py + Math.sin(f.a) * i * K) / K - r, r * 2, r * 2); }
       for (let x = 8; x < 64; x++) { const y = 246 + (x - 8) * 0.52; m.rect(x, y, 1, 3); m.rect(239 - x, y, 1, 3); }
-      if (h.wait && Math.floor(t * 4) % 2) m.centred(160, h.lives < 3 ? 'NEXT BALL' : 'SMASH THE WALL', 2);
+      if (h.wait && Math.floor(t * 4) % 2) m.centred(160, h.lives < 2 ? 'NEXT BALL' : 'SMASH THE WALL', 2);
     } });
     const p = pic.getContext('2d'); p.putImageData(new ImageData(rgba, SCREEN_W, SCREEN_H), 0, 0);
     const wood = c.createLinearGradient(0, 0, 640, 0); wood.addColorStop(0, '#4a2412'); wood.addColorStop(0.5, '#8a4a22'); wood.addColorStop(1, '#4a2412'); c.fillStyle = wood; c.fillRect(0, 0, 640, 1000);
