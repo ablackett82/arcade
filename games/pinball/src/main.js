@@ -111,6 +111,11 @@ for (const ev of ['touchstart', 'touchend', 'touchcancel']) addEventListener(ev,
   else if (ev === 'touchstart' && e.touches.length === 1) for (const id of [...held.keys()].slice(0, -1)) held.delete(id);
 }, { passive: true, capture: true });
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
+// Fast tapping is double-tap-to-zoom to an iPad, which slides the page about whatever the page says about zooming.
+// Cancelling the end of each touch stops that; the pause button needs its click, so it is left alone.
+stage.addEventListener('touchend', (e) => { if (e.cancelable && !e.target.closest('#pause')) e.preventDefault(); }, { passive: false });
+for (const ev of ['gesturestart', 'dblclick']) addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); }); // and if it slides anyway, put it back
 for (const ev of ['touchend', 'click']) addEventListener(ev, () => sound.unlock(), { passive: true, capture: true });
 for (const [id, d] of [['nudgeL', -1], ['nudgeR', 1]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); nudge = d; });
 
